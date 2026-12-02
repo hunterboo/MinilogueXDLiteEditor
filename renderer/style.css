@@ -1,0 +1,43 @@
+:root{--bg:#1b1f27;--bg2:#262c38;--bg3:#12151b;--line:#3d4658;--txt:#eef1f7;--dim:#98a3b8;--acc:#e8452c;--warn:#f0b34a;--ok:#5fc27a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:13px "Segoe UI",Arial,sans-serif}
+body{display:flex}
+#side{width:300px;background:var(--bg3);border-right:1px solid var(--line);padding:10px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+h1{margin:0 0 4px;font-size:17px;display:flex;align-items:center;gap:6px}.acc{color:var(--acc);font-weight:400}
+.langbtn{margin-left:auto;background:transparent;border:1px solid var(--warn);color:var(--warn);border-radius:4px;padding:1px 6px;font-size:11px;font-weight:700;cursor:pointer}
+.langbtn:hover{background:var(--warn);color:#1b1f27}
+h2{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
+.box{background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.box.grow{flex:1;min-height:200px}
+label{display:flex;flex-direction:column;gap:2px;color:var(--dim);font-size:11px}
+label.chk{flex-direction:row;align-items:center;gap:6px}
+select,input[type=search],#pname{background:var(--bg3);color:var(--txt);border:1px solid var(--line);border-radius:5px;padding:5px}
+button{background:var(--acc);color:#fff;border:0;border-radius:6px;padding:7px 10px;font-weight:600;cursor:pointer}
+button:hover{filter:brightness(1.12)}button.ghost{background:transparent;border:1px solid var(--line);color:var(--dim);font-weight:400}
+.row{display:flex;gap:6px}.row button{flex:1}
+.hint{color:var(--dim);font-size:11px;line-height:1.35;word-break:break-word}.warn{color:var(--warn);font-weight:600}
+#list{list-style:none;margin:0;padding:0;overflow:auto;flex:1;min-height:120px}
+#list li{display:flex;gap:8px;padding:3px 6px;border-radius:4px;cursor:pointer;white-space:nowrap}
+#list li:hover{background:var(--bg3)}#list li.sel{background:var(--acc)}
+#list li b{width:30px;color:var(--dim);font-weight:600;text-align:right}#list li.sel b{color:#ffe0da}
+#list li.mod i{color:var(--warn);font-style:normal}#list li.empty{opacity:.35}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+#head{display:flex;align-items:center;gap:18px;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--bg2)}
+label.nm{flex-direction:column;gap:3px;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+#pname{font-size:24px;font-weight:700;width:380px;letter-spacing:.02em;padding:4px 10px}#pname:hover{border-color:var(--acc)}#pname:focus{outline:none;border-color:var(--acc);background:var(--bg3)}#pname:disabled{opacity:.4}
+#pnum{font-size:16px;color:var(--acc);font-weight:700}#btnRevert{margin-left:auto}
+#tabs{display:flex;gap:2px;padding:8px 14px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#tabs button{background:var(--bg3);border-radius:6px 6px 0 0;color:var(--dim);font-weight:600}#tabs button.act{background:var(--acc);color:#fff}
+#panel{flex:1;overflow:auto;padding:14px 18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;align-content:start}
+.sec{background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.sec h3{margin:0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
+.ctl{display:grid;grid-template-columns:150px 1fr 70px;gap:8px;align-items:center}
+.ctl .n{color:var(--dim);font-size:12px}.ctl .v{text-align:right;font-variant-numeric:tabular-nums}
+.ctl.sw{grid-template-columns:150px 1fr}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.ctl select{width:100%}
+.tg{background:var(--bg3);border:1px solid var(--line);color:var(--dim);font-weight:400;padding:4px 10px}.tg.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.ctl.rx .v{color:var(--ok)}
+#foot{padding:6px 18px;border-top:1px solid var(--line);color:var(--dim);font-size:11px}
+button.blue{background:#2a5bd7}button:disabled{opacity:.5;cursor:default}
+button.warnbtn{background:transparent;border:1px solid var(--warn);color:var(--warn)}button.warnbtn:hover:not(:disabled){background:var(--warn);color:#1b1f27}

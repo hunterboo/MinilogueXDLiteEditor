@@ -1,0 +1,17 @@
+{
+  "name": "minilogue-xd-editor-lite",
+  "productName": "minilogue xd Editor Lite",
+  "version": "0.1.0",
+  "description": "Éditeur de programmes et contrôleur MIDI pour le Korg minilogue xd",
+  "main": "main.js",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node tools/selftest.js",
+    "build:win": "python3 build_win.py"
+  },
+  "devDependencies": {
+    "electron": "33.4.5",
+    "electron-packager": "17.1.2"
+  }
+}
