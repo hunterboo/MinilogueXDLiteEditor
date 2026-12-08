@@ -1,7 +1,7 @@
 {
   "name": "minilogue-xd-editor-lite",
   "productName": "minilogue xd Editor Lite",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Éditeur de programmes et contrôleur MIDI pour le Korg minilogue xd",
   "main": "main.js",
   "license": "MIT",

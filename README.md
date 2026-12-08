@@ -6,7 +6,7 @@
 
 ## Fonctions
 - **Détection du synthé** comme le Sound Librarian de Korg : *Search Device Request* (`F0 42 50 00 <écho> F7`) sur les ports « minilogue », choix automatique de l'entrée, de la sortie et du canal global d'après la réponse. Seul le **2e port USB** du minilogue xd (« MIDIOUT2 (minilogue xd) » avec le pilote Windows standard) répond aux SysEx ; le 1er est la prise MIDI OUT.
-- **Lire le programme courant** (SysEx *Current Program Data Dump Request*) et **récupérer les 500 programmes** en ~20 s par *Program Data Dump Request* (`F0 42 3g 00 01 51 1C <n LSB> <n MSB> F7` → `… 4C`), séquence relevée sur une capture USB du Librarian ; repli lent par Bank Select + Program Change si le synthé ne répond pas.
+- **Récupérer les 500 patchs** en ~10–20 s par *Program Data Dump Request* (`F0 42 3g 00 01 51 1C <n LSB> <n MSB> F7` → `… 4C`), séquence relevée sur une capture USB du Librarian ; repli lent par Bank Select + Program Change si le synthé ne répond pas.
 - **Import de captures USB** Wireshark/USBPcap (`.pcapng`, `.pcap`) : les dumps de programmes qu'elles contiennent s'importent comme un `.syx`.
 - **Édition directe du programme en cours** : la 1re modification envoie le programme complet dans le tampon d'édition du synthé, puis chaque réglage part en CC. Un clic dans la liste envoie Bank Select + Program Change. Rien n'est écrit en mémoire tant qu'on n'utilise pas « Enregistrer les programmes modifiés ».
 - **Suivi des potards** : un CC reçu met à jour le contrôle comme une édition manuelle, sans renvoi MIDI (anti-écho 300 ms) ; suivi du Program Change (banque × 100 + PC).

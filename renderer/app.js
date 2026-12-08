@@ -2,7 +2,7 @@
 /* minilogue xd Editor Lite - editeur de programmes + controleur MIDI (CC) + edition directe du programme en cours */
 const $ = s => document.querySelector(s);
 const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt !== undefined) e.textContent = txt; return e; };
-const APP_VERSION = '0.1.5';
+const APP_VERSION = '0.1.6';
 const { PARAMS } = Codec;
 const TAB_ORDER = ['osc', 'filt', 'mod', 'fx', 'voice'];
 const N_PROG = 500;
@@ -127,12 +127,6 @@ async function initMidi() {
 }
 // choix d'un programme : Bank Select (CC32 = banque 0..4, le CC0 est ignore par le synthe) + Program Change 0..99
 function selectOnSynth(n) { midi.out.send([0xB0 | chan(), 32, Math.floor(n / 100)]); midi.out.send([0xC0 | chan(), n % 100]); synthBank = Math.floor(n / 100); }
-async function readCurrent() {
-  if (!midi.inp || !midi.out) { $('#lastIn').textContent = I18N.M().fetchNoSynth; return null; }
-  midi.out.send(Codec.requestCurrent(chan()));
-  const r = await waitDump(2000); if (!r) return null;
-  store.current = { raw: r.data }; store.orig.CUR = Uint8Array.from(r.data); bufSel = 'CUR'; select('CUR'); return r.data;
-}
 
 // ---------------------------------------------------------------- detection du synthe (comme le Sound Librarian de Korg)
 // Capture USB du Librarian (dec. 2026) : il envoie « Search Device Request » F0 42 50 00 <echo> F7 sur chaque port de sortie, avec un
@@ -347,7 +341,6 @@ function wire() {
     download('minilogueXD_bank.syx', Uint8Array.from(out));
   };
   $('#btnDetect').onclick = async () => { const M = I18N.M(); $('#midiState').textContent = M.detecting; if (!(await detectSynth())) $('#midiState').textContent = M.notDetected; };
-  $('#btnCur').onclick = async () => { const d = await readCurrent(); if (!d) $('#lastIn').textContent = I18N.M().empty; };
   $('#btnFetch').onclick = fetchBank; $('#btnStore').onclick = storeModified;
   $('#btnRevert').onclick = () => { const o = store.orig[sel]; if (o) { rawOf(sel).set(o); persistSoon(); render(); if ($('#live').checked) liveSync(sel); } };
   $('#pname').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
