@@ -146,9 +146,9 @@ async function askProgram(n, ms) {
 // et sans requete visible entre deux dumps (captures MidiView). Le declencheur exact n'est pas connu : on essaie les messages observes au demarrage
 // du Librarian (Korg « Search Device Request » F0 42 50 00 0C F7, puis Identity Request universelle), en ecoutant passivement les dumps.
 const TRIGGERS = [
-  { id: 'search', msgs: [[0xF0, 0x42, 0x50, 0x00, 0x0C, 0xF7]] },
+  { id: 'search', msgs: [[0xF0, 0x42, 0x50, 0x00, 0x12, 0xF7], [0xF0, 0x42, 0x50, 0x00, 0x12, 0xF7]] },   // deux demandes a ~100 ms, comme le Librarian
   { id: 'identity', msgs: [[0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7]] },
-  { id: 'search+identity', msgs: [[0xF0, 0x42, 0x50, 0x00, 0x0C, 0xF7], [0xF0, 0x7E, 0x00, 0x06, 0x01, 0xF7]] },
+  { id: 'search+identity', msgs: [[0xF0, 0x42, 0x50, 0x00, 0x12, 0xF7], [0xF0, 0x7E, 0x00, 0x06, 0x01, 0xF7]] },
 ];
 async function tryStream(M) {
   const got = new Map(); let last = 0;
@@ -156,7 +156,7 @@ async function tryStream(M) {
   try {
     for (const t of TRIGGERS) {
       if (abortFetch) break;
-      for (const m of t.msgs) { midi.out.send(m); await sleep(50); }
+      for (const m of t.msgs) { midi.out.send(m); await sleep(100); }
       const t1 = Date.now(); while (!got.size && Date.now() - t1 < 2500 && !abortFetch) await sleep(50);
       if (got.size) { while (got.size < N_PROG && Date.now() - last < 2500 && !abortFetch) await sleep(100); return { got, trig: t.id }; }
     }
