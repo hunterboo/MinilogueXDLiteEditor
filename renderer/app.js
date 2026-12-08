@@ -2,7 +2,7 @@
 /* minilogue xd Editor Lite - editeur de programmes + controleur MIDI (CC) + edition directe du programme en cours */
 const $ = s => document.querySelector(s);
 const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt !== undefined) e.textContent = txt; return e; };
-const APP_VERSION = '0.1.3';
+const APP_VERSION = '0.1.4';
 const { PARAMS } = Codec;
 const TAB_ORDER = ['osc', 'filt', 'mod', 'fx', 'voice'];
 const N_PROG = 500;
@@ -13,7 +13,7 @@ const store = { patches: {}, orig: {}, current: null, lastDump: null };   // las
 const live = {};
 let sel = 0, tab = 'osc', filter = '';
 let midi = { access: null, inp: null, out: null };
-let pendingDump = null, fetching = false, abortFetch = false;
+let pendingDump = null, fetching = false, abortFetch = false, streamSink = null;
 let bufSel = null;                         // programme que le tampon d'edition du synthe est cense contenir
 let synthBank = 0;                         // derniere banque (CC32) vue
 const lastSent = {};                       // anti-boucle : horodatage du dernier envoi par parametre
@@ -97,6 +97,7 @@ function applyIncoming(p, cc) {
 function handleSysex(d) {
   const M = I18N.M(), c = Codec.classify(d);
   if (!c) return;
+  if (streamSink && c.kind === 'prog') { streamSink(c); return; }
   if (pendingDump) { const f = pendingDump; pendingDump = null; f({ ...c }); return; }
   if (c.kind === 'prog') { store.lastDump = new Date().toISOString(); store.patches[c.n] = c.data; store.orig[c.n] = Uint8Array.from(c.data); buildList(); persistSoon(); $('#lastIn').textContent = M.msgIn('SysEx ' + numTxt(c.n)); if (sel === c.n) render(); return; }
   store.current = { raw: c.data }; store.orig.CUR = Uint8Array.from(c.data); bufSel = 'CUR';
@@ -141,31 +142,59 @@ async function askProgram(n, ms) {
   midi.out.send(Codec.requestProgram(n, chan()));
   const r = await waitDump(ms); return r && r.kind === 'prog' ? r : null;
 }
+// Mode flux : le Sound Librarian de Korg obtient les 500 programmes en ~21 s a raison d'un dump 0x4C toutes les 42 ms, sans Program Change
+// et sans requete visible entre deux dumps (captures MidiView). Le declencheur exact n'est pas connu : on essaie les messages observes au demarrage
+// du Librarian (Korg « Search Device Request » F0 42 50 00 0C F7, puis Identity Request universelle), en ecoutant passivement les dumps.
+const TRIGGERS = [
+  { id: 'search', msgs: [[0xF0, 0x42, 0x50, 0x00, 0x0C, 0xF7]] },
+  { id: 'identity', msgs: [[0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7]] },
+  { id: 'search+identity', msgs: [[0xF0, 0x42, 0x50, 0x00, 0x0C, 0xF7], [0xF0, 0x7E, 0x00, 0x06, 0x01, 0xF7]] },
+];
+async function tryStream(M) {
+  const got = new Map(); let last = 0;
+  streamSink = c => { if (c.n >= 0 && c.n < N_PROG) { got.set(c.n, c.data); last = Date.now(); $('#lastIn').textContent = M.fetchModeStream + ' — ' + M.fetchProgress(got.size, got.size); } };
+  try {
+    for (const t of TRIGGERS) {
+      if (abortFetch) break;
+      for (const m of t.msgs) { midi.out.send(m); await sleep(50); }
+      const t1 = Date.now(); while (!got.size && Date.now() - t1 < 2500 && !abortFetch) await sleep(50);
+      if (got.size) { while (got.size < N_PROG && Date.now() - last < 2500 && !abortFetch) await sleep(100); return { got, trig: t.id }; }
+    }
+  } finally { streamSink = null; }
+  return null;
+}
 async function fetchBank() {
   const M = I18N.M();
   if (fetching) { abortFetch = true; return; }
   if (!midi.inp || !midi.out) { $('#lastIn').textContent = M.fetchNoSynth; return; }
   if (!confirm(M.fetchConfirm)) return;
   fetching = true; abortFetch = false; $('#btnFetch').textContent = M.btnFetchStop;
-  let ok = 0, ko = 0, fast = false, t0 = Date.now(), diag = '';
-  const probe = await askProgram(0, 1500);
-  if (probe && probe.n === 0) fast = true; else diag = probe ? M.fetchNumMismatch(probe.n) : M.fetchNoDirect;
-  $('#lastIn').textContent = fast ? M.fetchModeFast : M.fetchModeSlow;
+  let ok = 0, ko = 0, fast = false, t0 = Date.now(), diag = '', mode = '';
   const keep = (n, d) => { store.patches[n] = d; store.orig[n] = Uint8Array.from(d); store.lastDump = new Date().toISOString(); ok++; if (n % 25 === 0) buildList(); };
-  for (let n = 0; n < N_PROG && !abortFetch; n++) {
-    $('#lastIn').textContent = (fast ? M.fetchModeFast : M.fetchModeSlow) + ' — ' + M.fetchProgress(n + 1, ok);
+  const st = await tryStream(M), have = new Set();
+  if (st) { mode = M.fetchModeStream + ' (' + st.trig + ')'; for (const [n, d] of st.got) { keep(n, d); have.add(n); } buildList(); }
+  let probe = null;
+  if (have.size < N_PROG && !abortFetch) {
+    probe = await askProgram(have.has(0) ? Math.min(...[...Array(N_PROG).keys()].filter(k => !have.has(k))) : 0, 1500);
+    const pn = have.has(0) ? Math.min(...[...Array(N_PROG).keys()].filter(k => !have.has(k))) : 0;
+    if (probe && probe.n === pn) fast = true; else diag = probe ? M.fetchNumMismatch(probe.n) : M.fetchNoDirect;
+    mode = (mode ? mode + ' + ' : '') + (fast ? M.fetchModeFast : M.fetchModeSlow);
+  }
+  for (let n = 0; n < N_PROG && !abortFetch && have.size < N_PROG; n++) {
+    if (have.has(n)) continue;
+    $('#lastIn').textContent = mode + ' — ' + M.fetchProgress(n + 1, ok);
     let d = null;
     if (fast) {
-      for (let t = 0; t < 3 && !d && !abortFetch; t++) { const r = (n === 0 && t === 0 && probe) ? probe : await askProgram(n, 800); if (r && r.n === n) d = r.data; }
+      for (let t = 0; t < 3 && !d && !abortFetch; t++) { const r = (probe && probe.n === n && t === 0) ? probe : await askProgram(n, 800); if (r && r.n === n) d = r.data; }
     } else {
       for (let t = 0; t < 2 && !d && !abortFetch; t++) { selectOnSynth(n); await sleep(120); midi.out.send(Codec.requestCurrent(chan())); const r = await waitDump(1500); if (r) d = r.data; }
     }
     if (d) keep(n, d); else ko++;
   }
-  if (!fast) bufSel = N_PROG - 1;
+  if (!fast && have.size < N_PROG) bufSel = N_PROG - 1;
   fetching = false; $('#btnFetch').textContent = M.btnFetch;
   const secs = Math.round((Date.now() - t0) / 1000);
-  $('#lastIn').textContent = (abortFetch ? M.fetchStopped(ok) : M.fetchDone(ok, ko)) + ` (${fast ? M.fetchModeFast : M.fetchModeSlow}, ${secs} s)` + (diag ? ' — ' + diag : '');
+  $('#lastIn').textContent = (abortFetch ? M.fetchStopped(ok) : M.fetchDone(ok, ko)) + ` (${mode}, ${secs} s)` + (diag ? ' — ' + diag : '');
   buildList(); persistSoon(); render();
 }
 
