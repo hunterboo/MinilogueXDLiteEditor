@@ -2,10 +2,10 @@ const { app, BrowserWindow, ipcMain, dialog, session, Menu } = require('electron
 const fs = require('fs');
 const path = require('path');
 
-// Un seul dossier pour tout : %APPDATA%/minilogue xd Lite Tools (patchs JSON a la racine, donnees Chromium dans /app)
-const DATA_DIR = path.join(app.getPath('appData'), 'minilogue xd Lite Tools');
+// Un seul dossier pour tout : %APPDATA%/MinilogueXD Editor Lite (patchs JSON, sauvegardes et donnees Chromium)
+const DATA_DIR = path.join(app.getPath('appData'), 'MinilogueXD Editor Lite');
 const JSON_FILE = path.join(DATA_DIR, 'MinilogueXDPatchs.json');
-app.setPath('userData', path.join(DATA_DIR, 'app'));   // avant 'ready' : remplace %APPDATA%/minilogue xd Editor Lite
+app.setPath('userData', DATA_DIR);
 try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (e) { /* sans gravite */ }
 let wroteOnce = false;
 
