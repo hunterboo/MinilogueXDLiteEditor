@@ -2,14 +2,14 @@
 /* minilogue xd Editor Lite - editeur de programmes + controleur MIDI (CC) + edition directe du programme en cours */
 const $ = s => document.querySelector(s);
 const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt !== undefined) e.textContent = txt; return e; };
-const APP_VERSION = '0.1.1';
+const APP_VERSION = '0.1.2';
 const { PARAMS } = Codec;
 const TAB_ORDER = ['osc', 'filt', 'mod', 'fx', 'voice'];
 const N_PROG = 500;
 const SELECTORS = new Set(['multi-type', 'mfx-type']);   // leur changement modifie les libelles / champs d'autres controles
 
 // ---------------------------------------------------------------- etat
-const store = { patches: {}, orig: {}, current: null };   // patches[n] = Uint8Array(1024), n = 0..499
+const store = { patches: {}, orig: {}, current: null, lastDump: null };   // lastDump : date ISO du dernier dump recu du synthe (lue par le device Max)   // patches[n] = Uint8Array(1024), n = 0..499
 const live = {};
 let sel = 0, tab = 'osc', filter = '';
 let midi = { access: null, inp: null, out: null };
@@ -28,10 +28,10 @@ const numTxt = k => k === 'CUR' ? '▶' : String(k + 1).padStart(3, '0');
 function storeJson() {
   const patches = {};
   for (const n of Object.keys(store.patches).map(Number).sort((a, b) => a - b)) patches[String(n).padStart(3, '0')] = Codec.toObj(store.patches[n]);
-  return JSON.stringify({ version: 1, app: 'MinilogueXDEditorLite ' + APP_VERSION, count: Object.keys(patches).length, patches }, null, 2);
+  return JSON.stringify({ version: 1, app: 'MinilogueXDEditorLite ' + APP_VERSION, lastDump: store.lastDump, count: Object.keys(patches).length, patches }, null, 2);
 }
 function loadStoreJson(text) {
-  const j = JSON.parse(text); let n = 0;
+  const j = JSON.parse(text); let n = 0; store.lastDump = j.lastDump || null;
   for (const [k, v] of Object.entries(j.patches || {})) {
     const d = Codec.fromObj(v); if (!Codec.isProg(d)) continue;
     const i = parseInt(k, 10); store.patches[i] = d; store.orig[i] = Uint8Array.from(d); n++;
@@ -98,7 +98,7 @@ function handleSysex(d) {
   const M = I18N.M(), c = Codec.classify(d);
   if (!c) return;
   if (pendingDump) { const f = pendingDump; pendingDump = null; f({ ...c }); return; }
-  if (c.kind === 'prog') { store.patches[c.n] = c.data; store.orig[c.n] = Uint8Array.from(c.data); buildList(); persistSoon(); $('#lastIn').textContent = M.msgIn('SysEx ' + numTxt(c.n)); if (sel === c.n) render(); return; }
+  if (c.kind === 'prog') { store.lastDump = new Date().toISOString(); store.patches[c.n] = c.data; store.orig[c.n] = Uint8Array.from(c.data); buildList(); persistSoon(); $('#lastIn').textContent = M.msgIn('SysEx ' + numTxt(c.n)); if (sel === c.n) render(); return; }
   store.current = { raw: c.data }; store.orig.CUR = Uint8Array.from(c.data); bufSel = 'CUR';
   $('#lastIn').textContent = M.gotCurrent(Codec.nameOf(c.data)); select('CUR');
 }
@@ -145,7 +145,7 @@ async function fetchBank() {
     $('#lastIn').textContent = M.fetchProgress(n + 1, ok);
     let d = null;
     for (let t = 0; t < 2 && !d && !abortFetch; t++) { selectOnSynth(n); await sleep(120); midi.out.send(Codec.requestCurrent(chan())); const r = await waitDump(1500); if (r) d = r.data; }
-    if (d) { store.patches[n] = d; store.orig[n] = Uint8Array.from(d); ok++; if (n % 20 === 0) buildList(); } else ko++;
+    if (d) { store.patches[n] = d; store.orig[n] = Uint8Array.from(d); store.lastDump = new Date().toISOString(); ok++; if (n % 20 === 0) buildList(); } else ko++;
   }
   bufSel = N_PROG - 1; fetching = false; $('#btnFetch').textContent = M.btnFetch;
   $('#lastIn').textContent = abortFetch ? M.fetchStopped(ok) : M.fetchDone(ok, ko); buildList(); persistSoon(); render();

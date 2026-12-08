@@ -15,5 +15,8 @@
 ## Statut de validation (v0.1)
 Aucun test sur synthé réel à ce jour — tout ce qui suit est à valider. **Recoupé avec des sources publiques** : décalages du nom, Portamento, VCO 1 Level, Mod FX Type (tutoriel Cycling'74) ; numéros de CC (device Max *Performer* de l'utilisateur et tableau MIDI de Korg). **Hypothèses** (marquées `(?)` dans l'interface) : sous-types Multi/Mod FX/Delay/Reverb (CC 103, 104, 96, 89, 90), mode de voix, mode de portamento, Transpose, Program Level ; zones des listes sur 0..127 (réparties à parts égales) ; numérotation 0x4C (LSB + MSB×128) pour l'écriture mémoire ; canal SysEx = canal MIDI global.
 
+## Device Max
+`max-device/MinilogueXD_LiteControler_v1.amxd` : device à onglets (53 contrôles) qui suit le synthé et édite le programme courant ; initialisé depuis le JSON de l'éditeur au Program Change. Voir `max-device/README.md`.
+
 ## Développement
 `npm install` · `npm start` · `npm test` (auto-test du codec) · `python3 tools/test_live.py` (simulation Playwright). Build Windows : `python3 build_win.py` ou tag `v*` (GitHub Actions).
