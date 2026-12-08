@@ -19,4 +19,4 @@ Aucun test sur synthé réel à ce jour — tout ce qui suit est à valider. **R
 `max-device/MinilogueXD_LiteControler_v1.amxd` : votre device *Performer* (sans onglets, mise en forme d'origine) complété par l'initialisation des potards depuis le JSON de l'éditeur au Program Change et l'affichage « Données dumpées au dd/mm/yy ». Voir `max-device/README.md`.
 
 ## Développement
-`npm install` · `npm start` · `npm test` (auto-test du codec) · `python3 tools/test_live.py` (simulation Playwright). Build Windows : `python3 build_win.py` ou tag `v*` (GitHub Actions).
+`npm install` · `npm start` · `npm test` (auto-test du codec) · `python3 tools/test_live.py` et `python3 tools/test_fetch.py` (simulations Playwright). Build Windows : `python3 build_win.py` ou tag `v*` (GitHub Actions).

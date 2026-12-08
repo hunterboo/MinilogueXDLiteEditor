@@ -2,7 +2,7 @@
 /* minilogue xd Editor Lite - editeur de programmes + controleur MIDI (CC) + edition directe du programme en cours */
 const $ = s => document.querySelector(s);
 const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt !== undefined) e.textContent = txt; return e; };
-const APP_VERSION = '0.1.2';
+const APP_VERSION = '0.1.3';
 const { PARAMS } = Codec;
 const TAB_ORDER = ['osc', 'filt', 'mod', 'fx', 'voice'];
 const N_PROG = 500;
@@ -134,21 +134,39 @@ async function readCurrent() {
 }
 
 // ---------------------------------------------------------------- recuperation de toute la banque
+// Mode rapide : « Program Data Dump Request » (SysEx 0x1C) par numero de programme, sans changer de programme sur le synthe (comme le fait,
+// d'apres sa duree, le Sound Librarian de Korg). Mode lent (repli) : Bank Select + Program Change + « Current Program Data Dump Request ».
+// Le mode rapide n'est retenu que si le synthe repond a la demande du programme 0 en annoncant bien le numero 0.
+async function askProgram(n, ms) {
+  midi.out.send(Codec.requestProgram(n, chan()));
+  const r = await waitDump(ms); return r && r.kind === 'prog' ? r : null;
+}
 async function fetchBank() {
   const M = I18N.M();
   if (fetching) { abortFetch = true; return; }
   if (!midi.inp || !midi.out) { $('#lastIn').textContent = M.fetchNoSynth; return; }
   if (!confirm(M.fetchConfirm)) return;
   fetching = true; abortFetch = false; $('#btnFetch').textContent = M.btnFetchStop;
-  let ok = 0, ko = 0;
+  let ok = 0, ko = 0, fast = false, t0 = Date.now(), diag = '';
+  const probe = await askProgram(0, 1500);
+  if (probe && probe.n === 0) fast = true; else diag = probe ? M.fetchNumMismatch(probe.n) : M.fetchNoDirect;
+  $('#lastIn').textContent = fast ? M.fetchModeFast : M.fetchModeSlow;
+  const keep = (n, d) => { store.patches[n] = d; store.orig[n] = Uint8Array.from(d); store.lastDump = new Date().toISOString(); ok++; if (n % 25 === 0) buildList(); };
   for (let n = 0; n < N_PROG && !abortFetch; n++) {
-    $('#lastIn').textContent = M.fetchProgress(n + 1, ok);
+    $('#lastIn').textContent = (fast ? M.fetchModeFast : M.fetchModeSlow) + ' — ' + M.fetchProgress(n + 1, ok);
     let d = null;
-    for (let t = 0; t < 2 && !d && !abortFetch; t++) { selectOnSynth(n); await sleep(120); midi.out.send(Codec.requestCurrent(chan())); const r = await waitDump(1500); if (r) d = r.data; }
-    if (d) { store.patches[n] = d; store.orig[n] = Uint8Array.from(d); store.lastDump = new Date().toISOString(); ok++; if (n % 20 === 0) buildList(); } else ko++;
+    if (fast) {
+      for (let t = 0; t < 3 && !d && !abortFetch; t++) { const r = (n === 0 && t === 0 && probe) ? probe : await askProgram(n, 800); if (r && r.n === n) d = r.data; }
+    } else {
+      for (let t = 0; t < 2 && !d && !abortFetch; t++) { selectOnSynth(n); await sleep(120); midi.out.send(Codec.requestCurrent(chan())); const r = await waitDump(1500); if (r) d = r.data; }
+    }
+    if (d) keep(n, d); else ko++;
   }
-  bufSel = N_PROG - 1; fetching = false; $('#btnFetch').textContent = M.btnFetch;
-  $('#lastIn').textContent = abortFetch ? M.fetchStopped(ok) : M.fetchDone(ok, ko); buildList(); persistSoon(); render();
+  if (!fast) bufSel = N_PROG - 1;
+  fetching = false; $('#btnFetch').textContent = M.btnFetch;
+  const secs = Math.round((Date.now() - t0) / 1000);
+  $('#lastIn').textContent = (abortFetch ? M.fetchStopped(ok) : M.fetchDone(ok, ko)) + ` (${fast ? M.fetchModeFast : M.fetchModeSlow}, ${secs} s)` + (diag ? ' — ' + diag : '');
+  buildList(); persistSoon(); render();
 }
 
 // ---------------------------------------------------------------- enregistrement des programmes modifies dans la memoire du synthe
