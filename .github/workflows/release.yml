@@ -2,6 +2,8 @@ name: Build & release (Windows)
 
 on:
   push:
+    branches:
+      - dev
     tags:
       - 'v*'
   workflow_dispatch:
@@ -12,6 +14,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-windows:
@@ -47,6 +53,7 @@ jobs:
         with:
           name: MinilogueXDEditorLite_v${{ steps.ver.outputs.version }}_win64
           path: dist/*.zip
+          retention-days: 14
 
       - name: Publie la release GitHub
         if: github.ref_type == 'tag'
