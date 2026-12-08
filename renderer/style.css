@@ -25,7 +25,7 @@ main{flex:1;display:flex;flex-direction:column;min-width:0}
 #head{display:flex;align-items:center;gap:18px;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--bg2)}
 label.nm{flex-direction:column;gap:3px;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.08em}
 #pname{font-size:24px;font-weight:700;width:380px;letter-spacing:.02em;padding:4px 10px}#pname:hover{border-color:var(--acc)}#pname:focus{outline:none;border-color:var(--acc);background:var(--bg3)}#pname:disabled{opacity:.4}
-#pnum{font-size:16px;color:var(--acc);font-weight:700}#btnRevert{margin-left:auto}
+#pnum{font-size:16px;color:var(--acc);font-weight:700}#headBtns{margin-left:auto;display:flex;flex-direction:column;gap:6px}#headBtns button{width:100%}
 #tabs{display:flex;gap:2px;padding:8px 14px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 #tabs button{background:var(--bg3);border-radius:6px 6px 0 0;color:var(--dim);font-weight:600}#tabs button.act{background:var(--acc);color:#fff}
 #panel{flex:1;overflow:auto;padding:14px 18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;align-content:start}

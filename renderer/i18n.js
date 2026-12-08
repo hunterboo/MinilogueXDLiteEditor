@@ -13,7 +13,7 @@
       liveSend: 'Édition directe (programme en cours du synthé)', liveSendTitle: "Chaque modification est envoyée au synthé en CC et le choix d'un programme dans la liste envoie Bank Select + Program Change : vous entendez tout de suite. Rien n'est écrit dans les mémoires du synthé tant que vous n'enregistrez pas.",
       syncIn: 'Suivre les potards du synthé (CC reçus)', syncInTitle: "Un CC reçu du synthé met à jour le contrôle correspondant comme une modification manuelle (sans renvoi MIDI).",
       liveBuffer: n => `Direct : programme « ${n} » envoyé dans le tampon du synthé (non sauvegardé).`,
-      patches: 'Programmes', btnImport: 'Importer…', btnImportTitle: 'Importe des programmes depuis un fichier .syx ou une capture USB Wireshark/USBPcap (.pcapng, .pcap) du Sound Librarian', btnExport: 'Sauvegarder les patchs (.syx)', btnExportTitle: 'Enregistre tous les patchs de l\'éditeur dans un fichier .syx (relisible par le Sound Librarian), sans manipulation sur le synthé', btnRevert: 'Annuler les modifications',
+      patches: 'Programmes', btnImport: 'Importer…', btnImportTitle: 'Importe des programmes depuis un fichier .syx ou une capture USB Wireshark/USBPcap (.pcapng, .pcap) du Sound Librarian', btnExport: 'Sauvegarder les patchs (.syx)', btnExportTitle: 'Enregistre tous les patchs de l\'éditeur dans un fichier .syx (relisible par le Sound Librarian), sans manipulation sur le synthé', btnRevert: 'Annuler les modifications', btnResend: 'Renvoyer au synthé', btnResendTitle: "Envoie les réglages affichés dans le patch en cours du synthé (non sauvegardé) pour les entendre, sans les enregistrer en mémoire",
       btnFetch: 'Récupérer tous les patchs du synthé', btnFetchTitle: 'Lit les 500 patchs par demande de dump SysEx, comme le Sound Librarian de Korg (environ 20 s)', btnFetchStop: 'Arrêter la récupération',
       fetchConfirm: 'Récupérer les 500 patchs du synthé ?\n\nMode rapide (demande SysEx par patch, comme le Sound Librarian, environ 20 s). Si le synthé ne répond pas ainsi, repli sur le mode lent (Bank Select + Program Change, environ 20 minutes) pendant lequel les modifications non sauvegardées du patch en cours seraient perdues.',
       fetchModeFast: 'mode rapide', fetchModeSlow: 'mode lent', fetchNoDirect: "pas de réponse à la demande de dump par programme", fetchNumMismatch: n => `réponse au programme 0 numérotée ${n} : numérotation à vérifier`,
@@ -34,7 +34,7 @@
       gotCurrent: n => `Programme courant reçu : « ${n} »`, noOut: 'Aucune sortie MIDI sélectionnée',
       nameEdit: 'Cliquez pour renommer le programme (12 caractères ASCII max)', nameLabel: 'Nom du programme (modifiable)',
       empty: 'Aucun patch. Cliquez sur « Récupérer tous les patchs du synthé » (synthé branché) ou importez un .syx.',
-      tabs: { osc: 'Oscillateurs / Mixer', filt: 'Filtre / Enveloppes', mod: 'LFO / Mod FX', fx: 'Delay / Reverb', voice: 'Voix / Programme' },
+      tabs: { A: 'Voix / Programme / Oscillateurs / Mixer', B: 'Filtre / Enveloppes / LFO / Delay / Reverb' },
       secs: { 'VCO 1': 'VCO 1', 'VCO 2': 'VCO 2', 'VCO 1+2': 'VCO 1 + 2', 'Multi Engine': 'Multi Engine', Mixer: 'Mixer', Filter: 'Filtre', 'Amp EG': "Enveloppe d'amplitude", EG: 'Enveloppe EG', LFO: 'LFO', 'Mod FX': 'Mod FX', Delay: 'Delay', Reverb: 'Reverb', Voice: 'Voix', Program: 'Programme', Joystick: 'Joystick' },
       msgIn: s => 'Reçu : ' + s, msgOut: s => 'Envoyé : ' + s, dblReset: 'Double-clic : valeur par défaut'
     },
@@ -46,7 +46,7 @@
       liveSend: 'Live edit (synth current program)', liveSendTitle: "Every change is sent to the synth as CC and choosing a program in the list sends Bank Select + Program Change, so you hear it immediately. Nothing is written to the synth's memory until you store.",
       syncIn: 'Follow synth knobs (incoming CC)', syncInTitle: 'An incoming CC from the synth updates the matching control like a manual edit (no MIDI sent back).',
       liveBuffer: n => `Live: program "${n}" sent to the synth edit buffer (not stored).`,
-      patches: 'Programs', btnImport: 'Import…', btnImportTitle: 'Imports programs from a .syx file or a Wireshark/USBPcap USB capture (.pcapng, .pcap) of the Sound Librarian', btnExport: 'Back up patches (.syx)', btnExportTitle: 'Saves every patch in the editor to a .syx file (readable by the Sound Librarian), with no action needed on the synth', btnRevert: 'Discard changes',
+      patches: 'Programs', btnImport: 'Import…', btnImportTitle: 'Imports programs from a .syx file or a Wireshark/USBPcap USB capture (.pcapng, .pcap) of the Sound Librarian', btnExport: 'Back up patches (.syx)', btnExportTitle: 'Saves every patch in the editor to a .syx file (readable by the Sound Librarian), with no action needed on the synth', btnRevert: 'Discard changes', btnResend: 'Resend to synth', btnResendTitle: 'Sends the displayed settings to the synth current patch (not saved) so you can hear them, without writing them to memory',
       btnFetch: 'Fetch all patches from the synth', btnFetchTitle: 'Reads the 500 patches with SysEx dump requests, like the Korg Sound Librarian (about 20 s)', btnFetchStop: 'Stop fetching',
       fetchConfirm: 'Fetch the 500 patches from the synth?\n\nFast mode (per-patch SysEx request, like the Sound Librarian, about 20 s). If the synth does not answer that way, fall back to slow mode (Bank Select + Program Change, about 20 minutes) during which unsaved changes to the current patch would be lost.',
       fetchModeFast: 'fast mode', fetchModeSlow: 'slow mode', fetchNoDirect: 'no answer to the per-program dump request', fetchNumMismatch: n => `program 0 answered as number ${n}: numbering to check`,
@@ -67,7 +67,7 @@
       gotCurrent: n => `Current program received: "${n}"`, noOut: 'No MIDI output selected',
       nameEdit: 'Click to rename the program (12 ASCII characters max)', nameLabel: 'Program name (editable)',
       empty: 'No patch. Click "Fetch all patches from the synth" (synth connected) or import a .syx.',
-      tabs: { osc: 'Oscillators / Mixer', filt: 'Filter / Envelopes', mod: 'LFO / Mod FX', fx: 'Delay / Reverb', voice: 'Voice / Program' },
+      tabs: { A: 'Voice / Program / Oscillators / Mixer', B: 'Filter / Envelopes / LFO / Delay / Reverb' },
       secs: { 'VCO 1': 'VCO 1', 'VCO 2': 'VCO 2', 'VCO 1+2': 'VCO 1 + 2', 'Multi Engine': 'Multi Engine', Mixer: 'Mixer', Filter: 'Filter', 'Amp EG': 'Amp envelope', EG: 'EG', LFO: 'LFO', 'Mod FX': 'Mod FX', Delay: 'Delay', Reverb: 'Reverb', Voice: 'Voice', Program: 'Program', Joystick: 'Joystick' },
       msgIn: s => 'Received: ' + s, msgOut: s => 'Sent: ' + s, dblReset: 'Double-click: default value'
     }

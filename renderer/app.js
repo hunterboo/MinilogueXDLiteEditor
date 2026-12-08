@@ -2,16 +2,17 @@
 /* minilogue xd Editor Lite - editeur de programmes + controleur MIDI (CC) + edition directe du programme en cours */
 const $ = s => document.querySelector(s);
 const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt !== undefined) e.textContent = txt; return e; };
-const APP_VERSION = '0.1.7';
+const APP_VERSION = '0.1.8';
 const { PARAMS } = Codec;
-const TAB_ORDER = ['osc', 'filt', 'mod', 'fx', 'voice'];
+const TAB_GROUPS = { A: ['voice', 'osc'], B: ['filt', 'mod', 'fx'] };   // onglets affiches -> groupes de params.js
+const TAB_ORDER = Object.keys(TAB_GROUPS);
 const N_PROG = 500;
 const SELECTORS = new Set(['multi-type', 'mfx-type']);   // leur changement modifie les libelles / champs d'autres controles
 
 // ---------------------------------------------------------------- etat
 const store = { patches: {}, orig: {}, current: null, lastDump: null };   // lastDump : date ISO du dernier dump recu du synthe (lue par le device Max)   // patches[n] = Uint8Array(1024), n = 0..499
 const live = {};
-let sel = 0, tab = 'osc', filter = '';
+let sel = 0, tab = 'A', filter = '';
 let midi = { access: null, inp: null, out: null };
 let pendingDump = null, fetching = false, abortFetch = false, searchHook = null;
 let bufSel = null;                         // programme que le tampon d'edition du synthe est cense contenir
@@ -123,7 +124,7 @@ function bindPorts() {
 function pickPorts() {
   const a = midi.access; if (!a) return;
   if (midi.inp) midi.inp.onmidimessage = null;
-  midi.inp = a.inputs.get($('#midiIn').value) || null; midi.out = a.outputs.get($('#midiOut').value) || null;
+  midi.inp = a.inputs.get($('#midiIn').value) || null; midi.out = a.outputs.get($('#midiOut').value) || null; if ($('#btnResend')) $('#btnResend').disabled = !isMod(sel) || !midi.out;
   if (midi.inp) midi.inp.onmidimessage = onMidi;
 }
 async function initMidi() {
@@ -276,6 +277,7 @@ function refreshMeta() {
   const pn = $('#pname'); if (document.activeElement !== pn) pn.value = raw ? Codec.nameOf(raw) : '';
   pn.disabled = !raw; $('#pmod').textContent = isMod(sel) ? '● ' + M.modified : '';
   $('#btnRevert').disabled = !isMod(sel);
+  $('#btnResend').disabled = !isMod(sel) || !midi.out;
   buildList();
 }
 
@@ -321,7 +323,7 @@ function render() {
   const raw = rawOf(sel);
   if (!raw) { panel.appendChild(el('div', 'hint', M.empty)); refreshMeta(); return; }
   const secs = {};
-  for (const p of PARAMS) if (p.tab === tab) (secs[p.sec] = secs[p.sec] || []).push(p);
+  for (const g of TAB_GROUPS[tab]) for (const p of PARAMS) if (p.tab === g) (secs[p.sec] = secs[p.sec] || []).push(p);
   for (const [name, ps] of Object.entries(secs)) {
     const s = el('div', 'sec'); s.appendChild(el('h3', '', M.secs[name] || name));
     for (const p of ps) { const c = control(p, raw); s.appendChild(c); refs[p.id].set(Codec.read(p, raw)); }
@@ -358,6 +360,7 @@ function wire() {
   };
   $('#btnDetect').onclick = async () => { const M = I18N.M(); $('#midiState').textContent = M.detecting; if (!(await detectSynth())) $('#midiState').textContent = M.notDetected; };
   $('#btnFetch').onclick = fetchBank; $('#btnStore').onclick = storeModified;
+  $('#btnResend').onclick = () => { if (isMod(sel)) liveSync(sel); };
   $('#btnRevert').onclick = () => { const o = store.orig[sel]; if (o) { rawOf(sel).set(o); persistSoon(); render(); if ($('#live').checked) liveSync(sel); } };
   $('#pname').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
   $('#pname').onblur = () => refreshMeta();
