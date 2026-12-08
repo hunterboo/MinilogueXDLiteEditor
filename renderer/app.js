@@ -2,7 +2,7 @@
 /* minilogue xd Editor Lite - editeur de programmes + controleur MIDI (CC) + edition directe du programme en cours */
 const $ = s => document.querySelector(s);
 const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt !== undefined) e.textContent = txt; return e; };
-const APP_VERSION = '0.1';
+const APP_VERSION = '0.1.1';
 const { PARAMS } = Codec;
 const TAB_ORDER = ['osc', 'filt', 'mod', 'fx', 'voice'];
 const N_PROG = 500;

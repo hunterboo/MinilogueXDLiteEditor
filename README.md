@@ -9,7 +9,7 @@
 - **Édition directe du programme en cours** : la 1re modification envoie le programme complet dans le tampon d'édition du synthé, puis chaque réglage part en CC. Un clic dans la liste envoie Bank Select + Program Change. Rien n'est écrit en mémoire tant qu'on n'utilise pas « Enregistrer les programmes modifiés ».
 - **Suivi des potards** : un CC reçu met à jour le contrôle comme une édition manuelle, sans renvoi MIDI (anti-écho 300 ms) ; suivi du Program Change (banque × 100 + PC).
 - 68 paramètres (oscillateurs, Multi Engine, mixer, filtre, enveloppes, LFO, Mod FX, delay, reverb, voix, programme) ; le reste du programme (séquenceur, mouvements, paramètres utilisateur) est conservé octet pour octet.
-- Base JSON lisible : `%APPDATA%/minilogue xd Lite Tools/MinilogueXDPatchs.json`. Import / export `.syx`.
+- Base JSON lisible : `%APPDATA%/MinilogueXD Editor Lite/MinilogueXDPatchs.json`. Import / export `.syx`.
 - Écriture en mémoire (avec sauvegarde `.syx` automatique avant et relecture de vérification).
 
 ## Statut de validation (v0.1)
