@@ -1,21 +1,21 @@
 # MinilogueXD_LiteControler_v1.amxd
 
-Max for Live **MIDI effect** (Live 12 / Max 9) — tabbed controller for the Korg minilogue xd, companion of *minilogue xd Editor Lite*.
+Max for Live **MIDI effect** (Live 12 / Max 9) — votre device *Minilogue XD Performer* (mise en forme et câblage d'origine **inchangés**) complété par l'**initialisation des contrôles depuis le JSON de l'éditeur** *minilogue xd Editor Lite*.
 
-## Use
-1. Put the device on a MIDI track whose **input is the minilogue xd** (Program Change and front-panel knob moves) and whose **output goes to the synth**.
-2. Pick the same **MIDI channel** as the synth (default 1).
-3. **Initialisation**: on every Program Change (Bank Select **CC32** 0–4 + PC 0–99 → program 1–500) the 53 controls are set from the editor JSON `%APPDATA%\MinilogueXD Editor Lite\MinilogueXDPatchs.json`. The header shows the program number/name and **"Données dumpées au dd/mm/yy"** (the `lastDump` date stored by the editor). The file is read at start-up and re-read at the next Program Change when older than 10 s. If it is missing, the status line says so — launch the editor and fetch the programs.
-4. Moving a control sends the CC to the synth edit buffer; moving a knob on the synth updates the control (no MIDI loop: controls are updated with `set`, which does not output).
+## Ce qui a été ajouté
+- Un module `v8` caché, relié à `midiin` : à chaque **Program Change** (Bank Select **CC32** 0–4 + PC 0–99 → programme 1–500), il lit le programme dans `%APPDATA%\MinilogueXD Editor Lite\MinilogueXDPatchs.json` et envoie `set <valeur>` aux potards, onglets et boutons existants. `set` ne produit aucune sortie : **aucun CC n'est renvoyé au synthé**.
+- 46 contrôles initialisés. **Non initialisés** (la correspondance valeur SysEx ↔ valeur de CC n'est pas validée) : FX MOD Type / Sub Type, FX Delay Type, FX Reverb Type, Voice Mode, MULTI Type (+ les contrôles sans CC).
+- Un commentaire dans le cadre PRESET : numéro + nom du programme et **« Données dumpées au dd/mm/yy »** (date `lastDump` écrite par l'éditeur).
+- Le JSON est lu au chargement, puis relu au prochain Program Change s'il date de plus de 10 s. S'il est absent, le commentaire l'indique.
 
-All incoming MIDI is passed through unchanged. Tabs: Osc (VCO 1/2, Multi Engine, Mixer) · Filtre / EG · LFO / Mod FX · Delay / Reverb · Voix.
-
-Knobs are shown 0–127 (the CC resolution); lists use equal zones over 0–127, and the Multi/Mod FX sub-type dials (0–15) follow the current Multi Engine / Mod FX type. These mappings are the ones to validate on the synth (see the repository README).
-
-## Generation / tests
-The device is generated from `renderer/params.js` (same table as the editor):
+## Reconstruction
+`max-device/base/Minilogue_XD_Performer_base.amxd` est le device d'origine. Le fichier livré est produit par :
 ```
-node tools/gen_max_device.js v1
+node tools/build_device.js v1
 node tools/test_max_device.js max-device/MinilogueXD_LiteControler_v1.amxd
 ```
-The test checks the file structure and simulates the v8 code (JSON initialisation identical to the editor, CC round trip for every control).
+Le test vérifie que les 353 objets et 322 liaisons d'origine sont strictement identiques, et simule le module (valeurs initialisées = valeurs affichées par l'éditeur).
+
+## Points relevés dans le device d'origine (non modifiés)
+- **FX MOD Depth** (dial) reçoit le CC 29 mais **envoie le CC 28** (comme FX MOD Time) : probablement un `ctlout 29` attendu.
+- **VCO 1 Wave** (onglet) envoie le CC 50 mais n'a **pas de `ctlin 50`** : il ne suit pas le synthé.
