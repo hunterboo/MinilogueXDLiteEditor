@@ -11,7 +11,8 @@
 - **Édition directe du programme en cours** : la 1re modification envoie le programme complet dans le tampon d'édition du synthé, puis chaque réglage part en CC. Un clic dans la liste envoie Bank Select + Program Change. Rien n'est écrit en mémoire tant qu'on n'utilise pas « Enregistrer les programmes modifiés ».
 - **Suivi des potards** : un CC reçu met à jour le contrôle comme une édition manuelle, sans renvoi MIDI (anti-écho 300 ms) ; suivi du Program Change (banque × 100 + PC).
 - 68 paramètres (oscillateurs, Multi Engine, mixer, filtre, enveloppes, LFO, Mod FX, delay, reverb, voix, programme) ; le reste du programme (séquenceur, mouvements, paramètres utilisateur) est conservé octet pour octet.
-- Base JSON lisible : `%APPDATA%/MinilogueXD Editor Lite/MinilogueXDPatchs.json`. Import / export `.syx`.
+- Base JSON lisible : `%APPDATA%/MinilogueXD Editor Lite/MinilogueXDPatchs.json` (`hex` = version de l'éditeur ; `synth` = version du synthé, présente seulement quand elle diffère).
+- **Sauvegarde en 1 clic** de tous les patchs en `.syx` (sans « dump all » sur le synthé) et **restauration** : un patch importé qui diffère de celui du synthé est marqué modifié, puis « Enregistrer les patchs modifiés » l'écrit dans le synthé.
 - Écriture en mémoire (avec sauvegarde `.syx` automatique avant et relecture de vérification).
 
 ## Statut de validation (v0.1)
@@ -21,4 +22,4 @@ Aucun test sur synthé réel à ce jour — tout ce qui suit est à valider. **R
 `max-device/MinilogueXD_LiteControler_v1.amxd` : votre device *Performer* (sans onglets, mise en forme d'origine) complété par l'initialisation des potards depuis le JSON de l'éditeur au Program Change et l'affichage « Données dumpées au dd/mm/yy ». Voir `max-device/README.md`.
 
 ## Développement
-`npm install` · `npm start` · `npm test` (auto-test du codec) · `python3 tools/test_live.py` et `python3 tools/test_fetch.py` (simulations Playwright). Build Windows : `python3 build_win.py` ou tag `v*` (GitHub Actions).
+`npm install` · `npm start` · `npm test` (auto-test du codec) · `python3 tools/test_live.py`, `python3 tools/test_fetch.py` et `python3 tools/test_restore.py` (simulations Playwright). Build Windows : `python3 build_win.py` ou tag `v*` (GitHub Actions).

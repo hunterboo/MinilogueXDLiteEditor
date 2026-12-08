@@ -2,7 +2,7 @@
 /* minilogue xd Editor Lite - editeur de programmes + controleur MIDI (CC) + edition directe du programme en cours */
 const $ = s => document.querySelector(s);
 const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt !== undefined) e.textContent = txt; return e; };
-const APP_VERSION = '0.1.6';
+const APP_VERSION = '0.1.7';
 const { PARAMS } = Codec;
 const TAB_ORDER = ['osc', 'filt', 'mod', 'fx', 'voice'];
 const N_PROG = 500;
@@ -27,14 +27,19 @@ const numTxt = k => k === 'CUR' ? '▶' : String(k + 1).padStart(3, '0');
 // ---------------------------------------------------------------- stockage JSON
 function storeJson() {
   const patches = {};
-  for (const n of Object.keys(store.patches).map(Number).sort((a, b) => a - b)) patches[String(n).padStart(3, '0')] = Codec.toObj(store.patches[n]);
+  // hex = version de l'editeur ; synth = version du synthe, seulement si elle differe (modification ou import pas encore enregistres)
+  for (const n of Object.keys(store.patches).map(Number).sort((a, b) => a - b)) {
+    const o = Codec.toObj(store.patches[n]); if (isMod(n)) o.synth = Codec.toObj(store.orig[n]).hex;
+    patches[String(n).padStart(3, '0')] = o;
+  }
   return JSON.stringify({ version: 1, app: 'MinilogueXDEditorLite ' + APP_VERSION, lastDump: store.lastDump, count: Object.keys(patches).length, patches }, null, 2);
 }
 function loadStoreJson(text) {
   const j = JSON.parse(text); let n = 0; store.lastDump = j.lastDump || null;
   for (const [k, v] of Object.entries(j.patches || {})) {
     const d = Codec.fromObj(v); if (!Codec.isProg(d)) continue;
-    const i = parseInt(k, 10); store.patches[i] = d; store.orig[i] = Uint8Array.from(d); n++;
+    const i = parseInt(k, 10); store.patches[i] = d; n++;
+    const o = v.synth ? Codec.fromObj({ hex: v.synth }) : null; store.orig[i] = o && Codec.isProg(o) ? o : Uint8Array.from(d);
   }
   return n;
 }
@@ -326,19 +331,30 @@ function render() {
 }
 
 // ---------------------------------------------------------------- import / export / cablage
-function addMessages(msgs) { let n = 0; for (const m of msgs) { const c = Codec.classify(m); if (c && c.kind === 'prog') { store.patches[c.n] = c.data; store.orig[c.n] = Uint8Array.from(c.data); n++; } } return n; }
+// Import : la version du synthe connue (store.orig) est conservee ; un patch importe qui en differe apparait donc modifie et
+// « Enregistrer les patchs modifies » le restaure dans le synthe. Sans version connue du synthe, le patch importe sert de reference.
+function addMessages(msgs) {
+  let n = 0, diff = 0;
+  for (const m of msgs) {
+    const c = Codec.classify(m); if (!c || c.kind !== 'prog') continue;
+    store.patches[c.n] = c.data; if (!store.orig[c.n]) store.orig[c.n] = Uint8Array.from(c.data); n++;
+  }
+  for (const k of Object.keys(store.patches)) if (isMod(+k)) diff++;
+  return { n, diff };
+}
 const download = (name, bytes) => { if (window.api) return window.api.saveSyx(name, bytes, I18N.lang()); const a = el('a'); a.href = URL.createObjectURL(new Blob([bytes])); a.download = name; a.click(); };
 function wire() {
   $('#btnImport').onclick = async () => {
     const M = I18N.M(); const r = window.api ? await window.api.openSyx(I18N.lang()) : null; if (!r || !r.ok) return;
     const bytes = new Uint8Array(r.data), cap = Capture.isCapture(bytes);
-    const n = addMessages(cap ? Capture.sysex(bytes).map(m => m.data) : Codec.splitSyx(bytes));
-    $('#lastIn').textContent = n ? M.imported(n, r.name) : (cap ? M.importNoneCapture : M.importNone);
-    if (n) { store.lastDump = store.lastDump || new Date().toISOString(); buildList(); persist(); if (!rawOf(sel)) sel = Math.min(...Object.keys(store.patches).map(Number)); render(); }
+    const { n, diff } = addMessages(cap ? Capture.sysex(bytes).map(m => m.data) : Codec.splitSyx(bytes));
+    $('#lastIn').textContent = n ? M.imported(n, r.name, diff) : (cap ? M.importNoneCapture : M.importNone);
+    if (n) { buildList(); persist(); if (!rawOf(sel)) sel = Math.min(...Object.keys(store.patches).map(Number)); render(); }
   };
   $('#btnExport').onclick = () => {
     const out = []; for (const n of Object.keys(store.patches).map(Number).sort((a, b) => a - b)) out.push(...Codec.buildProgram(store.patches[n], n, chan()));
-    download('minilogueXD_bank.syx', Uint8Array.from(out));
+    const d = new Date(), pad = x => String(x).padStart(2, '0');
+    download(`minilogueXD_patchs_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.syx`, Uint8Array.from(out));
   };
   $('#btnDetect').onclick = async () => { const M = I18N.M(); $('#midiState').textContent = M.detecting; if (!(await detectSynth())) $('#midiState').textContent = M.notDetected; };
   $('#btnFetch').onclick = fetchBank; $('#btnStore').onclick = storeModified;
