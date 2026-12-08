@@ -19,7 +19,7 @@ with sync_playwright() as p:
     pg.goto((root/'renderer/index.html').as_uri()); pg.wait_for_timeout(500)
     pg.evaluate("""()=>{ for (const n of [0,1,150]) { const d=new Uint8Array(1024); d.set([0x50,0x52,0x4F,0x47]); Codec.setName(d,'Prog '+n); store.patches[n]=d; store.orig[n]=Uint8Array.from(d); } sel=0; buildList(); render(); }""")
     J = lambda s: pg.evaluate(s)
-    chk('interface rendue (5 onglets, controles)', J("document.querySelectorAll('#tabs button').length")==5 and J("document.querySelectorAll('#panel .ctl').length")>10)
+    chk('interface rendue (2 onglets, controles)', J("document.querySelectorAll('#tabs button').length")==2 and J("document.querySelectorAll('#panel .ctl').length")>10)
     J("window.__out.length=0")
     J("setValue(Codec.byId['cutoff'],600)"); o=J("window.__out")
     chk('1re edition = dump tampon 7+1171+1', len(o)==1 and len(o[0])==1179 and o[0][:7]==[0xF0,0x42,0x30,0,1,0x51,0x40])
@@ -47,5 +47,9 @@ with sync_playwright() as p:
     # suivi desactive / direct desactive
     pg.wait_for_timeout(350); J("document.querySelector('#syncIn').checked=false; sel=150; window.__inp.onmidimessage({data:Uint8Array.of(0xB0,44,120)})"); chk('suivi off', J("Codec.read(Codec.byId['reso'],rawOf(150))")==5)
     J("document.querySelector('#live').checked=false; window.__out.length=0; setValue(Codec.byId['reso'],6)"); chk('direct off', J("window.__out")==[])
+    J("select(0)"); J("window.__out.length=0; document.querySelector('#btnResend').click()"); o=J("window.__out")
+    chk('Renvoyer au synthe : dump SysEx vers le tampon (0x40)', len(o)==1 and o[0][0]==0xF0 and o[0][6]==0x40 and J("isMod(0)"))
+    chk('Renvoyer inactif si patch non modifie', J("select(1); document.querySelector('#btnResend').disabled"))
+    chk('Transpose 0 (valeur brute 13) affiche 0', J("Codec.labelOf(Codec.byId['prog-trans'],13,null)")=='0' and J("Codec.byId['prog-trans'].def")==13)
     chk('pas d\'erreur JS', not errs); print(errs)
     b.close(); sys.exit(0 if ok else 1)

@@ -2,18 +2,19 @@
 /* minilogue xd Editor Lite - editeur de programmes + controleur MIDI (CC) + edition directe du programme en cours */
 const $ = s => document.querySelector(s);
 const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt !== undefined) e.textContent = txt; return e; };
-const APP_VERSION = '0.1.1';
+const APP_VERSION = '0.1.8';
 const { PARAMS } = Codec;
-const TAB_ORDER = ['osc', 'filt', 'mod', 'fx', 'voice'];
+const TAB_GROUPS = { A: ['voice', 'osc'], B: ['filt', 'mod', 'fx'] };   // onglets affiches -> groupes de params.js
+const TAB_ORDER = Object.keys(TAB_GROUPS);
 const N_PROG = 500;
 const SELECTORS = new Set(['multi-type', 'mfx-type']);   // leur changement modifie les libelles / champs d'autres controles
 
 // ---------------------------------------------------------------- etat
-const store = { patches: {}, orig: {}, current: null };   // patches[n] = Uint8Array(1024), n = 0..499
+const store = { patches: {}, orig: {}, current: null, lastDump: null };   // lastDump : date ISO du dernier dump recu du synthe (lue par le device Max)   // patches[n] = Uint8Array(1024), n = 0..499
 const live = {};
-let sel = 0, tab = 'osc', filter = '';
+let sel = 0, tab = 'A', filter = '';
 let midi = { access: null, inp: null, out: null };
-let pendingDump = null, fetching = false, abortFetch = false;
+let pendingDump = null, fetching = false, abortFetch = false, searchHook = null;
 let bufSel = null;                         // programme que le tampon d'edition du synthe est cense contenir
 let synthBank = 0;                         // derniere banque (CC32) vue
 const lastSent = {};                       // anti-boucle : horodatage du dernier envoi par parametre
@@ -27,14 +28,19 @@ const numTxt = k => k === 'CUR' ? '▶' : String(k + 1).padStart(3, '0');
 // ---------------------------------------------------------------- stockage JSON
 function storeJson() {
   const patches = {};
-  for (const n of Object.keys(store.patches).map(Number).sort((a, b) => a - b)) patches[String(n).padStart(3, '0')] = Codec.toObj(store.patches[n]);
-  return JSON.stringify({ version: 1, app: 'MinilogueXDEditorLite ' + APP_VERSION, count: Object.keys(patches).length, patches }, null, 2);
+  // hex = version de l'editeur ; synth = version du synthe, seulement si elle differe (modification ou import pas encore enregistres)
+  for (const n of Object.keys(store.patches).map(Number).sort((a, b) => a - b)) {
+    const o = Codec.toObj(store.patches[n]); if (isMod(n)) o.synth = Codec.toObj(store.orig[n]).hex;
+    patches[String(n).padStart(3, '0')] = o;
+  }
+  return JSON.stringify({ version: 1, app: 'MinilogueXDEditorLite ' + APP_VERSION, lastDump: store.lastDump, count: Object.keys(patches).length, patches }, null, 2);
 }
 function loadStoreJson(text) {
-  const j = JSON.parse(text); let n = 0;
+  const j = JSON.parse(text); let n = 0; store.lastDump = j.lastDump || null;
   for (const [k, v] of Object.entries(j.patches || {})) {
     const d = Codec.fromObj(v); if (!Codec.isProg(d)) continue;
-    const i = parseInt(k, 10); store.patches[i] = d; store.orig[i] = Uint8Array.from(d); n++;
+    const i = parseInt(k, 10); store.patches[i] = d; n++;
+    const o = v.synth ? Codec.fromObj({ hex: v.synth }) : null; store.orig[i] = o && Codec.isProg(o) ? o : Uint8Array.from(d);
   }
   return n;
 }
@@ -72,6 +78,7 @@ function sendParam(p, v) {
 }
 function onMidi(ev) {
   const d = ev.data, M = I18N.M();
+  if (d[0] === 0xF0 && d[1] === 0x42 && d[2] === 0x50 && d[3] === 0x01) { if (searchHook) searchHook(ev.target || midi.inp, d); return; }   // Search Device Reply
   if (d[0] === 0xF0) { handleSysex(d); return; }
   const st = d[0] & 0xF0; if ((d[0] & 0x0F) !== chan() || st < 0x80 || st > 0xEF) return;
   if (st === 0xC0) {
@@ -98,7 +105,7 @@ function handleSysex(d) {
   const M = I18N.M(), c = Codec.classify(d);
   if (!c) return;
   if (pendingDump) { const f = pendingDump; pendingDump = null; f({ ...c }); return; }
-  if (c.kind === 'prog') { store.patches[c.n] = c.data; store.orig[c.n] = Uint8Array.from(c.data); buildList(); persistSoon(); $('#lastIn').textContent = M.msgIn('SysEx ' + numTxt(c.n)); if (sel === c.n) render(); return; }
+  if (c.kind === 'prog') { store.lastDump = new Date().toISOString(); store.patches[c.n] = c.data; store.orig[c.n] = Uint8Array.from(c.data); buildList(); persistSoon(); $('#lastIn').textContent = M.msgIn('SysEx ' + numTxt(c.n)); if (sel === c.n) render(); return; }
   store.current = { raw: c.data }; store.orig.CUR = Uint8Array.from(c.data); bufSel = 'CUR';
   $('#lastIn').textContent = M.gotCurrent(Codec.nameOf(c.data)); select('CUR');
 }
@@ -117,38 +124,93 @@ function bindPorts() {
 function pickPorts() {
   const a = midi.access; if (!a) return;
   if (midi.inp) midi.inp.onmidimessage = null;
-  midi.inp = a.inputs.get($('#midiIn').value) || null; midi.out = a.outputs.get($('#midiOut').value) || null;
+  midi.inp = a.inputs.get($('#midiIn').value) || null; midi.out = a.outputs.get($('#midiOut').value) || null; if ($('#btnResend')) $('#btnResend').disabled = !isMod(sel) || !midi.out;
   if (midi.inp) midi.inp.onmidimessage = onMidi;
 }
 async function initMidi() {
-  try { midi.access = await navigator.requestMIDIAccess({ sysex: true }); midi.access.onstatechange = bindPorts; bindPorts(); }
+  try { midi.access = await navigator.requestMIDIAccess({ sysex: true }); midi.access.onstatechange = bindPorts; bindPorts(); detectSynth(); }
   catch (e) { $('#midiState').textContent = I18N.M().midiDenied + e.message; }
 }
 // choix d'un programme : Bank Select (CC32 = banque 0..4, le CC0 est ignore par le synthe) + Program Change 0..99
 function selectOnSynth(n) { midi.out.send([0xB0 | chan(), 32, Math.floor(n / 100)]); midi.out.send([0xC0 | chan(), n % 100]); synthBank = Math.floor(n / 100); }
-async function readCurrent() {
-  if (!midi.inp || !midi.out) { $('#lastIn').textContent = I18N.M().fetchNoSynth; return null; }
-  midi.out.send(Codec.requestCurrent(chan()));
-  const r = await waitDump(2000); if (!r) return null;
-  store.current = { raw: r.data }; store.orig.CUR = Uint8Array.from(r.data); bufSel = 'CUR'; select('CUR'); return r.data;
+
+// ---------------------------------------------------------------- detection du synthe (comme le Sound Librarian de Korg)
+// Capture USB du Librarian (dec. 2026) : il envoie « Search Device Request » F0 42 50 00 <echo> F7 sur chaque port de sortie, avec un
+// numero d'echo different par port. Seul le 2e port USB du minilogue xd (moteur sonore ; « MIDIOUT2 (minilogue xd) » avec le pilote
+// Windows standard) repond F0 42 50 01 <canal global> <echo> 51 01 ... F7. Le 1er port est la prise MIDI OUT : un SysEx envoye la ne
+// parvient pas au synthe. On ne sonde que les ports dont le nom contient « minilogue » (sous Windows, ouvrir un port le bloque pour
+// les autres logiciels : on ne touche pas a ceux des autres instruments).
+const isXdPort = p => /minilogue/i.test(p.name || '');
+async function detectSynth(ms = 500) {
+  const a = midi.access; if (!a) return null;
+  const outs = [...a.outputs.values()].filter(p => isXdPort(p) || p === midi.out);
+  const ins = [...a.inputs.values()].filter(p => isXdPort(p) || p === midi.inp);
+  if (!outs.length || !ins.length) return null;
+  let found = null;
+  searchHook = (i, d) => {
+    if (found || d[6] !== 0x51) return;                         // 0x51 = famille minilogue xd
+    const o = outs[d[5] - 0x10];
+    if (o) found = { out: o, inp: i, ch: d[4] & 0x0F, fw: d.length > 12 ? `${d[10]}.${String(d[12]).padStart(2, '0')}` : '?' };
+  };
+  // l'entree deja selectionnee garde onMidi (qui transmet les reponses a searchHook) ; les autres ecoutent le temps de la detection
+  const listen = i => ev => { const d = ev.data; if (d[0] === 0xF0 && d[1] === 0x42 && d[2] === 0x50 && d[3] === 0x01 && searchHook) searchHook(i, d); };
+  for (const i of ins) if (i !== midi.inp) i.onmidimessage = listen(i);
+  try {
+    for (let rep = 0; rep < 2 && !found; rep++) {             // deux salves, comme le Librarian
+      outs.forEach((o, k) => { try { o.send([0xF0, 0x42, 0x50, 0x00, 0x10 + k, 0xF7]); } catch (e) { /* port occupe par un autre logiciel */ } });
+      const t = Date.now(); while (!found && Date.now() - t < ms) await sleep(20);
+    }
+  } finally { searchHook = null; for (const i of ins) if (i !== midi.inp) i.onmidimessage = null; }
+  if (found) {
+    $('#midiIn').value = found.inp.id; $('#midiOut').value = found.out.id; $('#midiCh').value = found.ch + 1;
+    try { localStorage.setItem('mxd.ch', found.ch + 1); } catch (e) {}
+  }
+  pickPorts();
+  if (found) $('#midiState').textContent = I18N.M().synthFound(found.out.name, found.ch + 1, found.fw);
+  return found;
 }
 
 // ---------------------------------------------------------------- recuperation de toute la banque
+// Mode rapide = ce que fait le Sound Librarian (capture USB) : « Program Data Dump Request » F0 42 3g 00 01 51 1C <n LSB> <n MSB> F7,
+// reponse 0x4C (1024 octets codes en 1171), puis requete suivante des la reponse recue : ~42 ms par programme, ~21 s pour les 500,
+// sans Program Change. Repli (mode lent) : Bank Select + Program Change + « Current Program Data Dump Request ».
+async function askProgram(n, ms) {
+  midi.out.send(Codec.requestProgram(n, chan()));
+  const r = await waitDump(ms); return r && r.kind === 'prog' ? r : null;
+}
 async function fetchBank() {
   const M = I18N.M();
   if (fetching) { abortFetch = true; return; }
-  if (!midi.inp || !midi.out) { $('#lastIn').textContent = M.fetchNoSynth; return; }
+  if (!midi.access) { $('#lastIn').textContent = M.fetchNoSynth; return; }
   if (!confirm(M.fetchConfirm)) return;
   fetching = true; abortFetch = false; $('#btnFetch').textContent = M.btnFetchStop;
-  let ok = 0, ko = 0;
-  for (let n = 0; n < N_PROG && !abortFetch; n++) {
-    $('#lastIn').textContent = M.fetchProgress(n + 1, ok);
-    let d = null;
-    for (let t = 0; t < 2 && !d && !abortFetch; t++) { selectOnSynth(n); await sleep(120); midi.out.send(Codec.requestCurrent(chan())); const r = await waitDump(1500); if (r) d = r.data; }
-    if (d) { store.patches[n] = d; store.orig[n] = Uint8Array.from(d); ok++; if (n % 20 === 0) buildList(); } else ko++;
+  let ok = 0, ko = 0, fast = false, t0 = Date.now(), diag = '', mode = '';
+  try {
+    $('#lastIn').textContent = M.detecting;
+    const det = await detectSynth();
+    if (!midi.inp || !midi.out) { $('#lastIn').textContent = M.fetchNoSynth; return; }
+    if (!det) diag = M.notDetected;
+    const keep = (n, d) => { store.patches[n] = d; store.orig[n] = Uint8Array.from(d); store.lastDump = new Date().toISOString(); ok++; if (n % 25 === 0) buildList(); };
+    const probe = await askProgram(0, 1500);
+    if (probe && probe.n === 0) fast = true; else diag = (diag ? diag + ' — ' : '') + (probe ? M.fetchNumMismatch(probe.n) : M.fetchNoDirect);
+    mode = fast ? M.fetchModeFast : M.fetchModeSlow;
+    for (let n = 0; n < N_PROG && !abortFetch; n++) {
+      $('#lastIn').textContent = mode + ' — ' + M.fetchProgress(n + 1, ok);
+      let d = null;
+      if (fast) {
+        for (let t = 0; t < 3 && !d && !abortFetch; t++) { const r = (n === 0 && t === 0) ? probe : await askProgram(n, 800); if (r && r.n === n) d = r.data; }
+      } else {
+        for (let t = 0; t < 2 && !d && !abortFetch; t++) { selectOnSynth(n); await sleep(120); midi.out.send(Codec.requestCurrent(chan())); const r = await waitDump(1500); if (r) d = r.data; }
+      }
+      if (d) keep(n, d); else ko++;
+    }
+    if (!fast) bufSel = N_PROG - 1;
+  } finally {
+    fetching = false; $('#btnFetch').textContent = M.btnFetch;
   }
-  bufSel = N_PROG - 1; fetching = false; $('#btnFetch').textContent = M.btnFetch;
-  $('#lastIn').textContent = abortFetch ? M.fetchStopped(ok) : M.fetchDone(ok, ko); buildList(); persistSoon(); render();
+  const secs = Math.round((Date.now() - t0) / 1000);
+  $('#lastIn').textContent = (abortFetch ? M.fetchStopped(ok) : M.fetchDone(ok, ko)) + ` (${mode}, ${secs} s)` + (diag ? ' — ' + diag : '');
+  buildList(); persistSoon(); render();
 }
 
 // ---------------------------------------------------------------- enregistrement des programmes modifies dans la memoire du synthe
@@ -215,6 +277,7 @@ function refreshMeta() {
   const pn = $('#pname'); if (document.activeElement !== pn) pn.value = raw ? Codec.nameOf(raw) : '';
   pn.disabled = !raw; $('#pmod').textContent = isMod(sel) ? '● ' + M.modified : '';
   $('#btnRevert').disabled = !isMod(sel);
+  $('#btnResend').disabled = !isMod(sel) || !midi.out;
   buildList();
 }
 
@@ -260,7 +323,7 @@ function render() {
   const raw = rawOf(sel);
   if (!raw) { panel.appendChild(el('div', 'hint', M.empty)); refreshMeta(); return; }
   const secs = {};
-  for (const p of PARAMS) if (p.tab === tab) (secs[p.sec] = secs[p.sec] || []).push(p);
+  for (const g of TAB_GROUPS[tab]) for (const p of PARAMS) if (p.tab === g) (secs[p.sec] = secs[p.sec] || []).push(p);
   for (const [name, ps] of Object.entries(secs)) {
     const s = el('div', 'sec'); s.appendChild(el('h3', '', M.secs[name] || name));
     for (const p of ps) { const c = control(p, raw); s.appendChild(c); refs[p.id].set(Codec.read(p, raw)); }
@@ -270,21 +333,34 @@ function render() {
 }
 
 // ---------------------------------------------------------------- import / export / cablage
-function addMessages(msgs) { let n = 0; for (const m of msgs) { const c = Codec.classify(m); if (c && c.kind === 'prog') { store.patches[c.n] = c.data; store.orig[c.n] = Uint8Array.from(c.data); n++; } } return n; }
+// Import : la version du synthe connue (store.orig) est conservee ; un patch importe qui en differe apparait donc modifie et
+// « Enregistrer les patchs modifies » le restaure dans le synthe. Sans version connue du synthe, le patch importe sert de reference.
+function addMessages(msgs) {
+  let n = 0, diff = 0;
+  for (const m of msgs) {
+    const c = Codec.classify(m); if (!c || c.kind !== 'prog') continue;
+    store.patches[c.n] = c.data; if (!store.orig[c.n]) store.orig[c.n] = Uint8Array.from(c.data); n++;
+  }
+  for (const k of Object.keys(store.patches)) if (isMod(+k)) diff++;
+  return { n, diff };
+}
 const download = (name, bytes) => { if (window.api) return window.api.saveSyx(name, bytes, I18N.lang()); const a = el('a'); a.href = URL.createObjectURL(new Blob([bytes])); a.download = name; a.click(); };
 function wire() {
   $('#btnImport').onclick = async () => {
     const M = I18N.M(); const r = window.api ? await window.api.openSyx(I18N.lang()) : null; if (!r || !r.ok) return;
-    const n = addMessages(Codec.splitSyx(new Uint8Array(r.data)));
-    $('#lastIn').textContent = n ? M.imported(n, r.name) : M.importNone;
-    if (n) { persist(); if (!rawOf(sel)) sel = Math.min(...Object.keys(store.patches).map(Number)); render(); }
+    const bytes = new Uint8Array(r.data), cap = Capture.isCapture(bytes);
+    const { n, diff } = addMessages(cap ? Capture.sysex(bytes).map(m => m.data) : Codec.splitSyx(bytes));
+    $('#lastIn').textContent = n ? M.imported(n, r.name, diff) : (cap ? M.importNoneCapture : M.importNone);
+    if (n) { buildList(); persist(); if (!rawOf(sel)) sel = Math.min(...Object.keys(store.patches).map(Number)); render(); }
   };
   $('#btnExport').onclick = () => {
     const out = []; for (const n of Object.keys(store.patches).map(Number).sort((a, b) => a - b)) out.push(...Codec.buildProgram(store.patches[n], n, chan()));
-    download('minilogueXD_bank.syx', Uint8Array.from(out));
+    const d = new Date(), pad = x => String(x).padStart(2, '0');
+    download(`minilogueXD_patchs_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.syx`, Uint8Array.from(out));
   };
-  $('#btnCur').onclick = async () => { const d = await readCurrent(); if (!d) $('#lastIn').textContent = I18N.M().empty; };
+  $('#btnDetect').onclick = async () => { const M = I18N.M(); $('#midiState').textContent = M.detecting; if (!(await detectSynth())) $('#midiState').textContent = M.notDetected; };
   $('#btnFetch').onclick = fetchBank; $('#btnStore').onclick = storeModified;
+  $('#btnResend').onclick = () => { if (isMod(sel)) liveSync(sel); };
   $('#btnRevert').onclick = () => { const o = store.orig[sel]; if (o) { rawOf(sel).set(o); persistSoon(); render(); if ($('#live').checked) liveSync(sel); } };
   $('#pname').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
   $('#pname').onblur = () => refreshMeta();

@@ -43,13 +43,13 @@ app.whenReady().then(() => {
     } catch (e) { return { ok: false, error: String(e) }; }
   });
   const DLG_TXT = {
-    fr: { openTitle: 'Importer un fichier SysEx minilogue xd', saveTitle: 'Exporter en SysEx', all: 'Tous' },
-    en: { openTitle: 'Import a minilogue xd SysEx file', saveTitle: 'Export to SysEx', all: 'All' }
+    fr: { openTitle: 'Importer un fichier SysEx ou une capture USB (Wireshark) minilogue xd', saveTitle: 'Exporter en SysEx', all: 'Tous', cap: 'Capture USB (Wireshark / USBPcap)' },
+    en: { openTitle: 'Import a minilogue xd SysEx file or USB capture (Wireshark)', saveTitle: 'Export to SysEx', all: 'All', cap: 'USB capture (Wireshark / USBPcap)' }
   };
   const dlg = lang => DLG_TXT[lang === 'en' ? 'en' : 'fr'];
   ipcMain.handle('syx:open', async (_e, lang) => {
     const t = dlg(lang);
-    const r = await dialog.showOpenDialog({ title: t.openTitle, filters: [{ name: 'SysEx', extensions: ['syx', 'bin'] }, { name: t.all, extensions: ['*'] }], properties: ['openFile'] });
+    const r = await dialog.showOpenDialog({ title: t.openTitle, filters: [{ name: 'SysEx', extensions: ['syx', 'bin'] }, { name: t.cap, extensions: ['pcapng', 'pcap'] }, { name: t.all, extensions: ['*'] }], properties: ['openFile'] });
     if (r.canceled || !r.filePaths.length) return { ok: false };
     return { ok: true, name: path.basename(r.filePaths[0]), data: fs.readFileSync(r.filePaths[0]) };
   });

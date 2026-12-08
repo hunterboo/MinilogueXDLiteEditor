@@ -9,6 +9,7 @@
     <label><span data-i18n="midiIn"></span> <select id="midiIn"></select></label>
     <label><span data-i18n="midiOut"></span> <select id="midiOut"></select></label>
     <label><span data-i18n="channel"></span> <select id="midiCh"></select></label>
+    <button id="btnDetect" class="ghost" data-i18n="btnDetect" data-i18n-title="btnDetectTitle"></button>
     <div id="midiState" class="hint" data-i18n="midiInit"></div>
     <label class="chk"><input type="checkbox" id="follow" checked> <span data-i18n="follow"></span></label>
     <label class="chk"><input type="checkbox" id="live" checked> <span data-i18n="liveSend" data-i18n-title="liveSendTitle"></span></label>
@@ -17,10 +18,9 @@
   </section>
   <section class="box">
     <h2 data-i18n="patches"></h2>
-    <button id="btnCur" class="ghost" data-i18n="btnCur" data-i18n-title="btnCurTitle"></button>
     <button id="btnFetch" class="blue" data-i18n="btnFetch" data-i18n-title="btnFetchTitle"></button>
     <button id="btnStore" class="warnbtn" data-i18n="btnStore" data-i18n-title="btnStoreTitle"></button>
-    <div class="row"><button id="btnImport" class="ghost" data-i18n="btnImport"></button><button id="btnExport" class="ghost" data-i18n="btnExport"></button></div>
+    <div class="row"><button id="btnImport" class="ghost" data-i18n="btnImport" data-i18n-title="btnImportTitle"></button><button id="btnExport" class="ghost" data-i18n="btnExport" data-i18n-title="btnExportTitle"></button></div>
     <div id="storeState" class="hint"></div>
   </section>
   <section class="box grow">
@@ -32,7 +32,7 @@
   <header id="head">
     <label class="nm"><span data-i18n="nameLabel"></span><input id="pname" maxlength="12" spellcheck="false" autocomplete="off" data-i18n-title="nameEdit"></label>
     <div id="pnum"></div><div id="pmod" class="warn"></div>
-    <button id="btnRevert" class="ghost" data-i18n="btnRevert"></button>
+    <div id="headBtns"><button id="btnRevert" class="ghost" data-i18n="btnRevert"></button><button id="btnResend" class="ghost" data-i18n="btnResend" data-i18n-title="btnResendTitle"></button></div>
   </header>
   <nav id="tabs"></nav>
   <div id="panel"></div>
@@ -41,5 +41,6 @@
 <script src="i18n.js"></script>
 <script src="params.js"></script>
 <script src="codec.js"></script>
+<script src="capture.js"></script>
 <script src="app.js"></script>
 </body></html>

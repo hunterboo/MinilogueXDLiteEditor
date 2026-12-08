@@ -103,7 +103,7 @@
     { id: 'porta-bpm', name: 'Portamento BPM Sync', tab: 'voice', sec: 'Voice', k: 'e', f: 'PORTAMENTO BPM SYNC', lab: L.onoff, toggle: true },
     { id: 'key-trig', name: 'Key Trig', tab: 'voice', sec: 'Voice', k: 'e', f: 'KEY TRIG', lab: L.onoff, toggle: true },
     { id: 'prog-oct', name: 'Octave', tab: 'voice', sec: 'Program', k: 'e', f: 'OCTAVE', lab: L.octProg },
-    { id: 'prog-trans', name: 'Transpose', tab: 'voice', sec: 'Program', k: 'n', f: 'PROGRAM TRANSPOSE', lo: 0, hi: 24, q: 1, lab: rng(25, i => (i - 12 > 0 ? '+' : '') + (i - 12)) },
+    { id: 'prog-trans', name: 'Transpose', tab: 'voice', sec: 'Program', k: 'n', f: 'PROGRAM TRANSPOSE', lo: 1, hi: 25, def: 13, lab: rng(25, i => (i - 12 > 0 ? '+' : '') + (i - 12)) },
     { id: 'prog-level', name: 'Program Level', tab: 'voice', sec: 'Program', k: 'n', f: 'PROGRAM LEVEL', lo: 0, hi: 127, q: 1 },
     { id: 'bend-up', name: 'X+ Bend Range', tab: 'voice', sec: 'Joystick', k: 'n', f: 'X+ BEND RANGE', lo: 0, hi: 12 },
     { id: 'bend-dn', name: 'X- Bend Range', tab: 'voice', sec: 'Joystick', k: 'n', f: 'X- BEND RANGE', lo: 0, hi: 12 }
@@ -112,7 +112,7 @@
   for (const p of P) {
     if (p.k === 'k') { p.lo = 0; p.hi = 1023; if (p.def === undefined) p.def = 0; }
     else if (p.k === 'e') { p.lo = 0; p.hi = (p.lab ? p.lab.length : (p.sw && p.sw.br[0].lab ? Math.max(...p.sw.br.map(b => b.lab.length)) : 2)) - 1; p.def = 0; }
-    else p.def = 0;
+    else if (p.def === undefined) p.def = 0;
     if (p.f && !F[p.f]) throw new Error('champ inconnu ' + p.f);
   }
   root.XD = { F, LAYOUT_END: SEQ_START, PROG_LEN, PARAMS: P, L };
