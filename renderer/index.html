@@ -9,6 +9,7 @@
     <label><span data-i18n="midiIn"></span> <select id="midiIn"></select></label>
     <label><span data-i18n="midiOut"></span> <select id="midiOut"></select></label>
     <label><span data-i18n="channel"></span> <select id="midiCh"></select></label>
+    <button id="btnDetect" class="ghost" data-i18n="btnDetect" data-i18n-title="btnDetectTitle"></button>
     <div id="midiState" class="hint" data-i18n="midiInit"></div>
     <label class="chk"><input type="checkbox" id="follow" checked> <span data-i18n="follow"></span></label>
     <label class="chk"><input type="checkbox" id="live" checked> <span data-i18n="liveSend" data-i18n-title="liveSendTitle"></span></label>
@@ -20,7 +21,7 @@
     <button id="btnCur" class="ghost" data-i18n="btnCur" data-i18n-title="btnCurTitle"></button>
     <button id="btnFetch" class="blue" data-i18n="btnFetch" data-i18n-title="btnFetchTitle"></button>
     <button id="btnStore" class="warnbtn" data-i18n="btnStore" data-i18n-title="btnStoreTitle"></button>
-    <div class="row"><button id="btnImport" class="ghost" data-i18n="btnImport"></button><button id="btnExport" class="ghost" data-i18n="btnExport"></button></div>
+    <div class="row"><button id="btnImport" class="ghost" data-i18n="btnImport" data-i18n-title="btnImportTitle"></button><button id="btnExport" class="ghost" data-i18n="btnExport"></button></div>
     <div id="storeState" class="hint"></div>
   </section>
   <section class="box grow">
@@ -41,5 +42,6 @@
 <script src="i18n.js"></script>
 <script src="params.js"></script>
 <script src="codec.js"></script>
+<script src="capture.js"></script>
 <script src="app.js"></script>
 </body></html>

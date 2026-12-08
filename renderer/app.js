@@ -2,7 +2,7 @@
 /* minilogue xd Editor Lite - editeur de programmes + controleur MIDI (CC) + edition directe du programme en cours */
 const $ = s => document.querySelector(s);
 const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt !== undefined) e.textContent = txt; return e; };
-const APP_VERSION = '0.1.4';
+const APP_VERSION = '0.1.5';
 const { PARAMS } = Codec;
 const TAB_ORDER = ['osc', 'filt', 'mod', 'fx', 'voice'];
 const N_PROG = 500;
@@ -13,7 +13,7 @@ const store = { patches: {}, orig: {}, current: null, lastDump: null };   // las
 const live = {};
 let sel = 0, tab = 'osc', filter = '';
 let midi = { access: null, inp: null, out: null };
-let pendingDump = null, fetching = false, abortFetch = false, streamSink = null;
+let pendingDump = null, fetching = false, abortFetch = false, searchHook = null;
 let bufSel = null;                         // programme que le tampon d'edition du synthe est cense contenir
 let synthBank = 0;                         // derniere banque (CC32) vue
 const lastSent = {};                       // anti-boucle : horodatage du dernier envoi par parametre
@@ -72,6 +72,7 @@ function sendParam(p, v) {
 }
 function onMidi(ev) {
   const d = ev.data, M = I18N.M();
+  if (d[0] === 0xF0 && d[1] === 0x42 && d[2] === 0x50 && d[3] === 0x01) { if (searchHook) searchHook(ev.target || midi.inp, d); return; }   // Search Device Reply
   if (d[0] === 0xF0) { handleSysex(d); return; }
   const st = d[0] & 0xF0; if ((d[0] & 0x0F) !== chan() || st < 0x80 || st > 0xEF) return;
   if (st === 0xC0) {
@@ -97,7 +98,6 @@ function applyIncoming(p, cc) {
 function handleSysex(d) {
   const M = I18N.M(), c = Codec.classify(d);
   if (!c) return;
-  if (streamSink && c.kind === 'prog') { streamSink(c); return; }
   if (pendingDump) { const f = pendingDump; pendingDump = null; f({ ...c }); return; }
   if (c.kind === 'prog') { store.lastDump = new Date().toISOString(); store.patches[c.n] = c.data; store.orig[c.n] = Uint8Array.from(c.data); buildList(); persistSoon(); $('#lastIn').textContent = M.msgIn('SysEx ' + numTxt(c.n)); if (sel === c.n) render(); return; }
   store.current = { raw: c.data }; store.orig.CUR = Uint8Array.from(c.data); bufSel = 'CUR';
@@ -122,7 +122,7 @@ function pickPorts() {
   if (midi.inp) midi.inp.onmidimessage = onMidi;
 }
 async function initMidi() {
-  try { midi.access = await navigator.requestMIDIAccess({ sysex: true }); midi.access.onstatechange = bindPorts; bindPorts(); }
+  try { midi.access = await navigator.requestMIDIAccess({ sysex: true }); midi.access.onstatechange = bindPorts; bindPorts(); detectSynth(); }
   catch (e) { $('#midiState').textContent = I18N.M().midiDenied + e.message; }
 }
 // choix d'un programme : Bank Select (CC32 = banque 0..4, le CC0 est ignore par le synthe) + Program Change 0..99
@@ -134,65 +134,80 @@ async function readCurrent() {
   store.current = { raw: r.data }; store.orig.CUR = Uint8Array.from(r.data); bufSel = 'CUR'; select('CUR'); return r.data;
 }
 
+// ---------------------------------------------------------------- detection du synthe (comme le Sound Librarian de Korg)
+// Capture USB du Librarian (dec. 2026) : il envoie « Search Device Request » F0 42 50 00 <echo> F7 sur chaque port de sortie, avec un
+// numero d'echo different par port. Seul le 2e port USB du minilogue xd (moteur sonore ; « MIDIOUT2 (minilogue xd) » avec le pilote
+// Windows standard) repond F0 42 50 01 <canal global> <echo> 51 01 ... F7. Le 1er port est la prise MIDI OUT : un SysEx envoye la ne
+// parvient pas au synthe. On ne sonde que les ports dont le nom contient « minilogue » (sous Windows, ouvrir un port le bloque pour
+// les autres logiciels : on ne touche pas a ceux des autres instruments).
+const isXdPort = p => /minilogue/i.test(p.name || '');
+async function detectSynth(ms = 500) {
+  const a = midi.access; if (!a) return null;
+  const outs = [...a.outputs.values()].filter(p => isXdPort(p) || p === midi.out);
+  const ins = [...a.inputs.values()].filter(p => isXdPort(p) || p === midi.inp);
+  if (!outs.length || !ins.length) return null;
+  let found = null;
+  searchHook = (i, d) => {
+    if (found || d[6] !== 0x51) return;                         // 0x51 = famille minilogue xd
+    const o = outs[d[5] - 0x10];
+    if (o) found = { out: o, inp: i, ch: d[4] & 0x0F, fw: d.length > 12 ? `${d[10]}.${String(d[12]).padStart(2, '0')}` : '?' };
+  };
+  // l'entree deja selectionnee garde onMidi (qui transmet les reponses a searchHook) ; les autres ecoutent le temps de la detection
+  const listen = i => ev => { const d = ev.data; if (d[0] === 0xF0 && d[1] === 0x42 && d[2] === 0x50 && d[3] === 0x01 && searchHook) searchHook(i, d); };
+  for (const i of ins) if (i !== midi.inp) i.onmidimessage = listen(i);
+  try {
+    for (let rep = 0; rep < 2 && !found; rep++) {             // deux salves, comme le Librarian
+      outs.forEach((o, k) => { try { o.send([0xF0, 0x42, 0x50, 0x00, 0x10 + k, 0xF7]); } catch (e) { /* port occupe par un autre logiciel */ } });
+      const t = Date.now(); while (!found && Date.now() - t < ms) await sleep(20);
+    }
+  } finally { searchHook = null; for (const i of ins) if (i !== midi.inp) i.onmidimessage = null; }
+  if (found) {
+    $('#midiIn').value = found.inp.id; $('#midiOut').value = found.out.id; $('#midiCh').value = found.ch + 1;
+    try { localStorage.setItem('mxd.ch', found.ch + 1); } catch (e) {}
+  }
+  pickPorts();
+  if (found) $('#midiState').textContent = I18N.M().synthFound(found.out.name, found.ch + 1, found.fw);
+  return found;
+}
+
 // ---------------------------------------------------------------- recuperation de toute la banque
-// Mode rapide : « Program Data Dump Request » (SysEx 0x1C) par numero de programme, sans changer de programme sur le synthe (comme le fait,
-// d'apres sa duree, le Sound Librarian de Korg). Mode lent (repli) : Bank Select + Program Change + « Current Program Data Dump Request ».
-// Le mode rapide n'est retenu que si le synthe repond a la demande du programme 0 en annoncant bien le numero 0.
+// Mode rapide = ce que fait le Sound Librarian (capture USB) : « Program Data Dump Request » F0 42 3g 00 01 51 1C <n LSB> <n MSB> F7,
+// reponse 0x4C (1024 octets codes en 1171), puis requete suivante des la reponse recue : ~42 ms par programme, ~21 s pour les 500,
+// sans Program Change. Repli (mode lent) : Bank Select + Program Change + « Current Program Data Dump Request ».
 async function askProgram(n, ms) {
   midi.out.send(Codec.requestProgram(n, chan()));
   const r = await waitDump(ms); return r && r.kind === 'prog' ? r : null;
 }
-// Mode flux : le Sound Librarian de Korg obtient les 500 programmes en ~21 s a raison d'un dump 0x4C toutes les 42 ms, sans Program Change
-// et sans requete visible entre deux dumps (captures MidiView). Le declencheur exact n'est pas connu : on essaie les messages observes au demarrage
-// du Librarian (Korg « Search Device Request » F0 42 50 00 0C F7, puis Identity Request universelle), en ecoutant passivement les dumps.
-const TRIGGERS = [
-  { id: 'search', msgs: [[0xF0, 0x42, 0x50, 0x00, 0x12, 0xF7], [0xF0, 0x42, 0x50, 0x00, 0x12, 0xF7]] },   // deux demandes a ~100 ms, comme le Librarian
-  { id: 'identity', msgs: [[0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7]] },
-  { id: 'search+identity', msgs: [[0xF0, 0x42, 0x50, 0x00, 0x12, 0xF7], [0xF0, 0x7E, 0x00, 0x06, 0x01, 0xF7]] },
-];
-async function tryStream(M) {
-  const got = new Map(); let last = 0;
-  streamSink = c => { if (c.n >= 0 && c.n < N_PROG) { got.set(c.n, c.data); last = Date.now(); $('#lastIn').textContent = M.fetchModeStream + ' — ' + M.fetchProgress(got.size, got.size); } };
-  try {
-    for (const t of TRIGGERS) {
-      if (abortFetch) break;
-      for (const m of t.msgs) { midi.out.send(m); await sleep(100); }
-      const t1 = Date.now(); while (!got.size && Date.now() - t1 < 2500 && !abortFetch) await sleep(50);
-      if (got.size) { while (got.size < N_PROG && Date.now() - last < 2500 && !abortFetch) await sleep(100); return { got, trig: t.id }; }
-    }
-  } finally { streamSink = null; }
-  return null;
-}
 async function fetchBank() {
   const M = I18N.M();
   if (fetching) { abortFetch = true; return; }
-  if (!midi.inp || !midi.out) { $('#lastIn').textContent = M.fetchNoSynth; return; }
+  if (!midi.access) { $('#lastIn').textContent = M.fetchNoSynth; return; }
   if (!confirm(M.fetchConfirm)) return;
   fetching = true; abortFetch = false; $('#btnFetch').textContent = M.btnFetchStop;
   let ok = 0, ko = 0, fast = false, t0 = Date.now(), diag = '', mode = '';
-  const keep = (n, d) => { store.patches[n] = d; store.orig[n] = Uint8Array.from(d); store.lastDump = new Date().toISOString(); ok++; if (n % 25 === 0) buildList(); };
-  const st = await tryStream(M), have = new Set();
-  if (st) { mode = M.fetchModeStream + ' (' + st.trig + ')'; for (const [n, d] of st.got) { keep(n, d); have.add(n); } buildList(); }
-  let probe = null;
-  if (have.size < N_PROG && !abortFetch) {
-    probe = await askProgram(have.has(0) ? Math.min(...[...Array(N_PROG).keys()].filter(k => !have.has(k))) : 0, 1500);
-    const pn = have.has(0) ? Math.min(...[...Array(N_PROG).keys()].filter(k => !have.has(k))) : 0;
-    if (probe && probe.n === pn) fast = true; else diag = probe ? M.fetchNumMismatch(probe.n) : M.fetchNoDirect;
-    mode = (mode ? mode + ' + ' : '') + (fast ? M.fetchModeFast : M.fetchModeSlow);
-  }
-  for (let n = 0; n < N_PROG && !abortFetch && have.size < N_PROG; n++) {
-    if (have.has(n)) continue;
-    $('#lastIn').textContent = mode + ' — ' + M.fetchProgress(n + 1, ok);
-    let d = null;
-    if (fast) {
-      for (let t = 0; t < 3 && !d && !abortFetch; t++) { const r = (probe && probe.n === n && t === 0) ? probe : await askProgram(n, 800); if (r && r.n === n) d = r.data; }
-    } else {
-      for (let t = 0; t < 2 && !d && !abortFetch; t++) { selectOnSynth(n); await sleep(120); midi.out.send(Codec.requestCurrent(chan())); const r = await waitDump(1500); if (r) d = r.data; }
+  try {
+    $('#lastIn').textContent = M.detecting;
+    const det = await detectSynth();
+    if (!midi.inp || !midi.out) { $('#lastIn').textContent = M.fetchNoSynth; return; }
+    if (!det) diag = M.notDetected;
+    const keep = (n, d) => { store.patches[n] = d; store.orig[n] = Uint8Array.from(d); store.lastDump = new Date().toISOString(); ok++; if (n % 25 === 0) buildList(); };
+    const probe = await askProgram(0, 1500);
+    if (probe && probe.n === 0) fast = true; else diag = (diag ? diag + ' — ' : '') + (probe ? M.fetchNumMismatch(probe.n) : M.fetchNoDirect);
+    mode = fast ? M.fetchModeFast : M.fetchModeSlow;
+    for (let n = 0; n < N_PROG && !abortFetch; n++) {
+      $('#lastIn').textContent = mode + ' — ' + M.fetchProgress(n + 1, ok);
+      let d = null;
+      if (fast) {
+        for (let t = 0; t < 3 && !d && !abortFetch; t++) { const r = (n === 0 && t === 0) ? probe : await askProgram(n, 800); if (r && r.n === n) d = r.data; }
+      } else {
+        for (let t = 0; t < 2 && !d && !abortFetch; t++) { selectOnSynth(n); await sleep(120); midi.out.send(Codec.requestCurrent(chan())); const r = await waitDump(1500); if (r) d = r.data; }
+      }
+      if (d) keep(n, d); else ko++;
     }
-    if (d) keep(n, d); else ko++;
+    if (!fast) bufSel = N_PROG - 1;
+  } finally {
+    fetching = false; $('#btnFetch').textContent = M.btnFetch;
   }
-  if (!fast && have.size < N_PROG) bufSel = N_PROG - 1;
-  fetching = false; $('#btnFetch').textContent = M.btnFetch;
   const secs = Math.round((Date.now() - t0) / 1000);
   $('#lastIn').textContent = (abortFetch ? M.fetchStopped(ok) : M.fetchDone(ok, ko)) + ` (${mode}, ${secs} s)` + (diag ? ' — ' + diag : '');
   buildList(); persistSoon(); render();
@@ -322,14 +337,16 @@ const download = (name, bytes) => { if (window.api) return window.api.saveSyx(na
 function wire() {
   $('#btnImport').onclick = async () => {
     const M = I18N.M(); const r = window.api ? await window.api.openSyx(I18N.lang()) : null; if (!r || !r.ok) return;
-    const n = addMessages(Codec.splitSyx(new Uint8Array(r.data)));
-    $('#lastIn').textContent = n ? M.imported(n, r.name) : M.importNone;
-    if (n) { persist(); if (!rawOf(sel)) sel = Math.min(...Object.keys(store.patches).map(Number)); render(); }
+    const bytes = new Uint8Array(r.data), cap = Capture.isCapture(bytes);
+    const n = addMessages(cap ? Capture.sysex(bytes).map(m => m.data) : Codec.splitSyx(bytes));
+    $('#lastIn').textContent = n ? M.imported(n, r.name) : (cap ? M.importNoneCapture : M.importNone);
+    if (n) { store.lastDump = store.lastDump || new Date().toISOString(); buildList(); persist(); if (!rawOf(sel)) sel = Math.min(...Object.keys(store.patches).map(Number)); render(); }
   };
   $('#btnExport').onclick = () => {
     const out = []; for (const n of Object.keys(store.patches).map(Number).sort((a, b) => a - b)) out.push(...Codec.buildProgram(store.patches[n], n, chan()));
     download('minilogueXD_bank.syx', Uint8Array.from(out));
   };
+  $('#btnDetect').onclick = async () => { const M = I18N.M(); $('#midiState').textContent = M.detecting; if (!(await detectSynth())) $('#midiState').textContent = M.notDetected; };
   $('#btnCur').onclick = async () => { const d = await readCurrent(); if (!d) $('#lastIn').textContent = I18N.M().empty; };
   $('#btnFetch').onclick = fetchBank; $('#btnStore').onclick = storeModified;
   $('#btnRevert').onclick = () => { const o = store.orig[sel]; if (o) { rawOf(sel).set(o); persistSoon(); render(); if ($('#live').checked) liveSync(sel); } };
